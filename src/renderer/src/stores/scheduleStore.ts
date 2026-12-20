@@ -7,6 +7,7 @@ import {
   HasilPemeriksaan,
   CellContent,
   Kelas,
+  Mapel,
   Guru,
   Penugasan,
   Metadata,
@@ -14,6 +15,7 @@ import {
   TingkatTingkat
 } from '../../../core/types'
 import { periksa, preview } from '../../../core/checker'
+import { penugasanMapel, simpanMapel, withMapelMaster } from '../../../core/mapel'
 import { getPresetStrukturWaktu } from '../../../core/default-presets'
 import { createDummyProject } from '../../../core/dummy-data'
 import { DEFAULT_PROJECT_NAME } from '../../../core/app-meta'
@@ -139,7 +141,7 @@ export const useScheduleStore = defineStore('schedule', () => {
   }
 
   function loadProjectData(data: ProyekData, path: string | null = null): void {
-    proyek.value = data
+    proyek.value = withMapelMaster(data)
     filePath.value = path
     undoStack.value = []
     redoStack.value = []
@@ -149,7 +151,7 @@ export const useScheduleStore = defineStore('schedule', () => {
 
   function loadDummyProject(): void {
     recordHistory()
-    proyek.value = createDummyProject()
+    proyek.value = withMapelMaster(createDummyProject())
     filePath.value = null
     dirty.value = false
     runCheck()
@@ -408,6 +410,7 @@ export const useScheduleStore = defineStore('schedule', () => {
   function addPenugasan(penugasan: Penugasan): void {
     recordHistory()
     proyek.value.master.penugasan.push(penugasan)
+    proyek.value.master = withMapelMaster(proyek.value).master
     runCheck()
   }
 
@@ -421,20 +424,9 @@ export const useScheduleStore = defineStore('schedule', () => {
       assignments[idx] = penugasan
       // Sel hanya menyimpan kode. Jika masih ada pemegang lain, pertahankan kode lama.
       if (oldCode !== newCode && !assignments.some(a => a.kode.toUpperCase() === oldCode)) {
-        for (const day of Object.values(proyek.value.jadwal)) {
-          for (const row of Object.values(day)) {
-            for (const [id, cell] of Object.entries(row)) {
-              row[id] = cell.map(jp => {
-                if (!jp.some(code => code.toUpperCase() === oldCode)) return jp
-                if (jp.some(code => code.toUpperCase() === newCode)) {
-                  return jp.filter(code => code.toUpperCase() !== oldCode)
-                }
-                return jp.map(code => code.toUpperCase() === oldCode ? newCode : code)
-              })
-            }
-          }
-        }
+        renameCodesInSchedule(new Map([[oldCode, newCode]]))
       }
+      proyek.value.master = withMapelMaster(proyek.value).master
       runCheck()
     }
   }
@@ -451,6 +443,48 @@ export const useScheduleStore = defineStore('schedule', () => {
       if (!stillUsed) removeCodesFromSchedule([removedCode])
     }
     runCheck()
+  }
+
+  // Mata Pelajaran
+  function saveMapel(mapel: Mapel): string | null {
+    const hasil = simpanMapel(proyek.value.master, mapel)
+    if (hasil.error !== null) return hasil.error
+    recordHistory()
+    proyek.value.master = hasil.master
+    const masihDipakai = new Set(hasil.master.penugasan.map((a) => a.kode.toUpperCase()))
+    renameCodesInSchedule(
+      new Map(Array.from(hasil.kodeBaru).filter(([lama]) => !masihDipakai.has(lama)))
+    )
+    runCheck()
+    return null
+  }
+
+  function deleteMapel(mapelId: string): string | null {
+    const daftar = proyek.value.master.mapel ?? []
+    const mapel = daftar.find((item) => item.id === mapelId)
+    if (!mapel) return null
+    const jumlah = penugasanMapel(proyek.value.master.penugasan, mapel.nama).length
+    if (jumlah > 0) {
+      return `${mapel.nama} masih memiliki ${jumlah} penugasan. Hapus penugasannya di Beban Mengajar terlebih dahulu.`
+    }
+    recordHistory()
+    proyek.value.master.mapel = daftar.filter((item) => item.id !== mapelId)
+    return null
+  }
+
+  /** Kunci peta berupa kode lama dalam huruf besar. Kode ganda dalam satu JP digabung. */
+  function renameCodesInSchedule(kodeBaru: Map<string, string>): void {
+    if (kodeBaru.size === 0) return
+    for (const day of Object.values(proyek.value.jadwal)) {
+      for (const row of Object.values(day)) {
+        for (const [id, cell] of Object.entries(row)) {
+          row[id] = cell.map((jp) => {
+            if (!jp.some((kode) => kodeBaru.has(kode.toUpperCase()))) return jp
+            return Array.from(new Set(jp.map((kode) => kodeBaru.get(kode.toUpperCase()) ?? kode)))
+          })
+        }
+      }
+    }
   }
 
   function removeCodesFromSchedule(codes: string[]): void {
@@ -506,6 +540,8 @@ export const useScheduleStore = defineStore('schedule', () => {
     addPenugasan,
     updatePenugasan,
     deletePenugasan,
+    saveMapel,
+    deleteMapel,
     runCheck
   }
 })

@@ -12,6 +12,7 @@ import {
 import { Penugasan } from '@core/types'
 import { getGuruCode } from '@core/guru-codes'
 import { getTerpasangTotal as countTerpasangTotal } from '@core/load-calculator'
+import { samaNamaMapel, saranKode, validateKode } from '@core/mapel'
 import { validateRequiredField, validateTeamTeaching } from '@core/ui-validation'
 import { useScheduleStore } from '../../stores/scheduleStore'
 import { useUiStore } from '../../stores/uiStore'
@@ -44,6 +45,10 @@ const formPenugasan = ref<{
 
 const kelasList = computed(() => store.proyek.master.kelas)
 const guruList = computed(() => store.proyek.master.guru)
+const mapelList = computed(() => store.proyek.master.mapel ?? [])
+const selectedMapel = computed(() => mapelList.value.find((m) => samaNamaMapel(m.nama, formPenugasan.value.mapel)))
+const jpBawaan = computed(() => selectedMapel.value?.jp_per_minggu ?? 0)
+const isNewPenugasan = computed(() => !store.proyek.master.penugasan.some((p) => p.id === formPenugasan.value.id))
 
 // Validasi kode ganda yang bentrok (dipakai guru lain tanpa team teaching)
 const kodeClashes = computed(() => {
@@ -78,7 +83,6 @@ function getTerpasangTotal(penugasan: Penugasan): number {
 }
 
 function openAddModal(): void {
-  const nextNum = store.proyek.master.penugasan.length + 1
   const initialBeban: Record<string, number> = {}
   kelasList.value.forEach((k) => {
     initialBeban[k.id] = 0
@@ -89,13 +93,27 @@ function openAddModal(): void {
     guru_id: guruList.value[0]?.id || '',
     guru_ids: [],
     is_team_teaching: false,
-    kode: `${nextNum}`,
+    kode: '',
     mapel: '',
     kategori: 'Wajib',
     warna: '#3b82f6',
     beban: initialBeban
   }
   isEditing.value = true
+}
+
+/** Kode penugasan baru mengikuti kode mapel. Kode yang sudah ada tidak diubah saat mengedit. */
+function onMapelChange(): void {
+  if (!isNewPenugasan.value || !selectedMapel.value) return
+  formPenugasan.value.kode = saranKode(
+    selectedMapel.value.kode,
+    store.proyek.master.penugasan.map((p) => p.kode)
+  )
+}
+
+function toggleKelas(kelasId: string): void {
+  const beban = formPenugasan.value.beban
+  formPenugasan.value.beban = { ...beban, [kelasId]: beban[kelasId] > 0 ? 0 : jpBawaan.value }
 }
 
 function editPenugasan(a: Penugasan): void {
@@ -119,8 +137,8 @@ function editPenugasan(a: Penugasan): void {
   isEditing.value = true
 }
 
-async function savePenugasan(): Promise<void> {
-  const kodeError = validateRequiredField(formPenugasan.value.kode, 'Kode mapel')
+async function savePenugasan(tambahLagi = false): Promise<void> {
+  const kodeError = validateKode(formPenugasan.value.kode)
   if (kodeError) {
     await uiStore.showAlert(kodeError, 'Periksa Kode', 'warning')
     return
@@ -167,14 +185,32 @@ async function savePenugasan(): Promise<void> {
     beban: cleanBeban
   }
 
+  const lama = store.proyek.master.penugasan.find((p) => p.id === payload.id)
+  const kodeBerubah = lama?.kode.toUpperCase() !== payload.kode.toUpperCase()
+  const pemakai = store.proyek.master.penugasan.find(
+    (p) => p.id !== payload.id && p.kode.toUpperCase() === payload.kode.toUpperCase()
+  )
+  if (kodeBerubah && pemakai) {
+    const lanjut = await uiStore.showConfirm(
+      `Kode ${payload.kode} sudah dipakai ${getGuruDisplay(pemakai)} untuk ${pemakai.mapel}. Jadwal tidak dapat membedakan keduanya. Tetap gunakan kode ini?`,
+      { title: 'Kode Sudah Dipakai', confirmLabel: 'Tetap Gunakan', cancelLabel: 'Ganti Kode' }
+    )
+    if (!lanjut) return
+  }
 
-  const existingIdx = store.proyek.master.penugasan.findIndex((p) => p.id === payload.id)
-  if (existingIdx !== -1) {
+  if (lama) {
     store.updatePenugasan(payload)
   } else {
     store.addPenugasan(payload)
   }
   isEditing.value = false
+
+  if (tambahLagi) {
+    openAddModal()
+    formPenugasan.value.guru_id = payload.guru_id
+    formPenugasan.value.guru_ids = [...(payload.guru_ids ?? [])]
+    formPenugasan.value.is_team_teaching = Boolean(payload.guru_ids)
+  }
 }
 
 async function removePenugasan(penugasanId: string): Promise<void> {
@@ -232,7 +268,7 @@ function getGuruDisplay(a: Penugasan): string {
       <div class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
         <div class="border-b border-slate-200 bg-slate-50 px-6 py-4 dark:border-slate-800 dark:bg-slate-950">
           <h3 id="penugasan-dialog-title" class="text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {{ store.proyek.master.penugasan.some(p => p.id === formPenugasan.id) ? 'Edit Penugasan Guru' : 'Tambah Penugasan Guru' }}
+            {{ isNewPenugasan ? 'Tambah Penugasan Guru' : 'Edit Penugasan Guru' }}
           </h3>
           <p class="text-xs text-slate-500 dark:text-slate-400">Isi jumlah JP untuk kelas yang diajar.</p>
         </div>
@@ -240,7 +276,25 @@ function getGuruDisplay(a: Penugasan): string {
         <div class="flex-1 overflow-y-auto p-6 space-y-4">
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label for="penugasan-code" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kode Mata Pelajaran *</label>
+              <label for="penugasan-subject" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Mata Pelajaran *</label>
+              <select
+                id="penugasan-subject"
+                v-model="formPenugasan.mapel"
+                @change="onMapelChange"
+                class="w-full rounded-lg border border-slate-300 bg-white text-slate-900 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value="" disabled>Pilih mata pelajaran</option>
+                <option v-if="formPenugasan.mapel && !mapelList.some((m) => m.nama === formPenugasan.mapel)" :value="formPenugasan.mapel">{{ formPenugasan.mapel }}</option>
+                <option v-for="m in mapelList" :key="m.id" :value="m.nama">{{ m.nama }} ({{ m.kode }})</option>
+              </select>
+              <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                Mapel belum ada?
+                <button type="button" @click="uiStore.setActiveTab('mapel')" class="font-semibold text-emerald-700 underline dark:text-emerald-400">Buka menu Mata Pelajaran</button>
+              </p>
+            </div>
+
+            <div>
+              <label for="penugasan-code" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kode di Jadwal *</label>
               <input
                 id="penugasan-code"
                 v-model="formPenugasan.kode"
@@ -248,18 +302,7 @@ function getGuruDisplay(a: Penugasan): string {
                 placeholder="Contoh: 1, 2A, MAT-1, PJOK"
                 class="w-full rounded-lg border border-slate-300 bg-white text-slate-900 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
-              <p class="mt-1 text-[10px] text-slate-400">Gunakan kode ini saat mengisi jadwal.</p>
-            </div>
-
-            <div>
-              <label for="penugasan-subject" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Mata Pelajaran *</label>
-              <input
-                id="penugasan-subject"
-                v-model="formPenugasan.mapel"
-                type="text"
-                placeholder="Contoh: Matematika, Bahasa Inggris"
-                class="w-full rounded-lg border border-slate-300 bg-white text-slate-900 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              />
+              <p class="mt-1 text-[10px] text-slate-400">Gunakan kode ini saat mengisi jadwal. Jika diubah, isi jadwal ikut berubah.</p>
             </div>
           </div>
 
@@ -321,13 +364,24 @@ function getGuruDisplay(a: Penugasan): string {
               <span class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
               JP per Minggu untuk Tiap Kelas
               </span>
+              <p v-if="jpBawaan > 0" class="mb-2 text-[11px] text-slate-500 dark:text-slate-400">Klik nama kelas untuk mengisi {{ jpBawaan }} JP, atau ketik jumlahnya sendiri.</p>
             <div class="grid grid-cols-4 gap-2.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
               <div
                 v-for="k in kelasList"
                 :key="k.id"
                 class="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-2 text-xs dark:border-slate-800/80 dark:bg-slate-900"
               >
-                <span class="font-medium text-slate-800 dark:text-slate-300">{{ k.nama }}</span>
+                <button
+                  v-if="jpBawaan > 0"
+                  type="button"
+                  @click="toggleKelas(k.id)"
+                  :aria-pressed="formPenugasan.beban[k.id] > 0"
+                  :title="formPenugasan.beban[k.id] > 0 ? `Kosongkan ${k.nama}` : `Isi ${k.nama} dengan ${jpBawaan} JP`"
+                  class="truncate rounded px-1 font-medium text-slate-800 underline decoration-dotted underline-offset-2 hover:text-emerald-700 dark:text-slate-300 dark:hover:text-emerald-400"
+                >
+                  {{ k.nama }}
+                </button>
+                <span v-else class="font-medium text-slate-800 dark:text-slate-300">{{ k.nama }}</span>
                 <div class="flex items-center space-x-1">
                   <input
                     :id="`penugasan-load-${k.id}`"
@@ -354,8 +408,16 @@ function getGuruDisplay(a: Penugasan): string {
             Batal
           </button>
           <button
+            v-if="isNewPenugasan"
             type="button"
-            @click="savePenugasan"
+            @click="savePenugasan(true)"
+            class="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
+          >
+            Simpan & Tambah Mapel Lain
+          </button>
+          <button
+            type="button"
+            @click="savePenugasan()"
             class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-500 transition-colors shadow-md shadow-emerald-900/30"
           >
             <Check class="h-3.5 w-3.5" />

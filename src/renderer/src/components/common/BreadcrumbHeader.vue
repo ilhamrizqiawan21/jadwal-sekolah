@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import {
   Home,
   ChevronRight,
+  BookOpen,
   Calendar,
   Layers,
   Users,
@@ -48,6 +49,11 @@ const tabConfigs: Record<ActiveTab, BreadcrumbConfig> = {
     kategori: 'Jadwal Utama',
     label: 'Kisi Jadwal Pelajaran',
     icon: Calendar
+  },
+  mapel: {
+    kategori: 'Data Sekolah',
+    label: 'Mata Pelajaran',
+    icon: BookOpen
   },
   beban: {
     kategori: 'Data Sekolah',

@@ -32,8 +32,9 @@ Gunakan urutan berikut agar penyusunan jadwal berjalan lancar:
 2. **Sesi KBM** — jam mulai, durasi 1 JP, jumlah JP setiap sesi, dan waktu istirahat.
 3. **Guru & Izin** — daftar guru, kode guru, dan waktu guru tidak dapat mengajar.
 4. **Data Kelas** — rombongan belajar, tingkat, wali kelas, dan urutan kolom.
-5. **Beban Mengajar** — kode mata pelajaran, guru pengampu, team teaching, dan target JP per kelas.
-6. **Jadwal KBM** — isi kode mata pelajaran pada sel jadwal.
+5. **Mata Pelajaran** — nama mapel, kode, dan JP per minggu sebagai isian awal.
+6. **Beban Mengajar** — pilih mapel, guru pengampu, tim pengajar, dan target JP per kelas.
+7. **Jadwal KBM** — isi kode mata pelajaran pada sel jadwal.
 
 ## Mengatur sesi KBM
 
@@ -43,8 +44,16 @@ Menu **Sesi KBM** dibuat terpisah karena setiap lembaga dapat memiliki pola wakt
 - Sesi KBM dapat diatur menjadi 1 JP atau 2 JP.
 - Waktu selesai sesi KBM mengikuti durasi dan jumlah JP yang dipilih.
 - Gunakan **Tambah Istirahat** untuk waktu jeda.
-- Gunakan **Salin ke hari lain** jika susunan waktu beberapa hari sama.
+- Tekan **Belajar** atau **Libur** di samping nama hari untuk menentukan hari masuk, misalnya masuk Sabtu–Minggu dan libur Senin atau Jumat.
+- Gunakan **Salin ke hari lain**, lalu centang hari tujuan, jika susunan waktu beberapa hari sama.
 - Perbaiki pesan berwarna merah sebelum menekan **Simpan Sesi KBM**.
+
+## Mengatur mapel dan beban mengajar
+
+- Tambahkan mapel di menu **Mata Pelajaran**. Untuk berkas lama, daftar mapel dibuat otomatis dari penugasan yang ada.
+- Nama dan kode mapel dapat diedit tanpa menghapus data. Penugasan dan isi jadwal ikut diperbarui.
+- Di **Beban Mengajar**, pilih guru dan mapel, lalu isi JP tiap kelas. Jika guru mengajar dua mapel, pilih **Simpan & Tambah Mapel Lain**.
+- Dua guru pada mapel yang sama mendapat kode berbeda, misalnya `MAT` dan `MAT-2`, agar bentrok dapat diperiksa.
 
 ## Mengisi jadwal
 

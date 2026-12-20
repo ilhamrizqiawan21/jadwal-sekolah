@@ -113,6 +113,22 @@ function isProjectData(value: unknown): value is ProyekData {
     return false
   }
 
+  if (
+    master.mapel !== undefined &&
+    (!Array.isArray(master.mapel) ||
+      !master.mapel.every(
+        (mapel) =>
+          isRecord(mapel) &&
+          typeof mapel.id === 'string' &&
+          typeof mapel.kode === 'string' &&
+          typeof mapel.nama === 'string' &&
+          (mapel.jp_per_minggu === undefined ||
+            (Number.isInteger(mapel.jp_per_minggu) && (mapel.jp_per_minggu as number) >= 0))
+      ))
+  ) {
+    return false
+  }
+
   if (!isRecord(value.jadwal)) return false
   const kelasIds = new Set(master.kelas.map((k) => k.id))
   const guruIds = new Set(master.guru.map((g) => g.id))

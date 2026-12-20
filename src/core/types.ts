@@ -110,7 +110,17 @@ export interface Penugasan {
   beban: Record<string, number>
 }
 
+export interface Mapel {
+  id: string
+  kode: string
+  nama: string
+  /** JP bawaan saat mapel dipilih di Beban Mengajar. */
+  jp_per_minggu?: number
+}
+
 export interface ProyekMaster {
+  /** Opsional karena berkas lama hanya menyimpan nama mapel di penugasan. */
+  mapel?: Mapel[]
   kelas: Kelas[]
   guru: Guru[]
   penugasan: Penugasan[]

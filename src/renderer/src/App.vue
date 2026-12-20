@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
+  BookOpen,
   Calendar,
   Users,
   Layers,
@@ -31,6 +32,7 @@ import ScheduleGridView from './components/grid/ScheduleGridView.vue'
 import IssueSidebar from './components/sidebar/IssueSidebar.vue'
 import GuruTab from './components/master/GuruTab.vue'
 import KelasTab from './components/master/KelasTab.vue'
+import MapelTab from './components/master/MapelTab.vue'
 import BebanTab from './components/master/BebanTab.vue'
 import PengaturanTab from './components/master/PengaturanTab.vue'
 import SesiKbmTab from './components/master/SesiKbmTab.vue'
@@ -124,6 +126,7 @@ function openExportPreview(tab: 'jadwal' | 'beban' = 'jadwal'): void {
 
 const navItems: { id: ActiveTab; label: string; icon: any }[] = [
   { id: 'jadwal', label: 'Jadwal KBM', icon: Calendar },
+  { id: 'mapel', label: 'Mata Pelajaran', icon: BookOpen },
   { id: 'beban', label: 'Beban Mengajar', icon: Layers },
   { id: 'guru', label: 'Guru & Izin', icon: Users },
   { id: 'kelas', label: 'Data Kelas', icon: GraduationCap },
@@ -566,6 +569,11 @@ onUnmounted(() => {
           <!-- Tab 2: Beban Mengajar -->
           <div v-else-if="uiStore.activeTab === 'beban'" key="beban" class="h-full w-full overflow-hidden">
             <BebanTab />
+          </div>
+
+          <!-- Mata Pelajaran -->
+          <div v-else-if="uiStore.activeTab === 'mapel'" key="mapel" class="h-full w-full overflow-hidden">
+            <MapelTab />
           </div>
 
           <!-- Tab 3: Guru & Jam Berhalangan -->

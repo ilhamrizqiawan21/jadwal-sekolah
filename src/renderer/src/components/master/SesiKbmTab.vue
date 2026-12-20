@@ -13,7 +13,7 @@ import {
 } from 'lucide-vue-next'
 import { useScheduleStore } from '../../stores/scheduleStore'
 import { SlotJam, SlotTipe, StrukturWaktu } from '@core/types'
-import { HARI_7 } from '@core/default-presets'
+import { lengkapiHari, salinSesiKeHari, ubahStatusHari } from '@core/hari-kbm'
 import { buildSlotTiming, createSlotId, getDefaultSlotLabel, validateHariSlots } from '@core/session-config'
 
 interface DraftSlot {
@@ -37,6 +37,8 @@ const durasiJpMenit = ref(store.proyek.struktur_waktu.durasi_jp_menit || 40)
 const selectedHari = ref(Object.keys(store.proyek.struktur_waktu.hari)[0] || 'Senin')
 const drafts = ref<Record<string, DraftHari>>({})
 const isSaved = ref(false)
+const isCopyOpen = ref(false)
+const copyTargets = ref<string[]>([])
 
 function getStart(slot: SlotJam): string {
   return slot.waktu[0]?.split('-')[0]?.trim() || '07.00'
@@ -69,8 +71,6 @@ function slotPlaceholder(slots: DraftSlot[], index: number): string {
 function syncDrafts(): void {
   const struktur = store.proyek.struktur_waktu
   durasiJpMenit.value = struktur.durasi_jp_menit || 40
-  const hariNames = Object.keys(struktur.hari)
-  if (!hariNames.includes(selectedHari.value)) selectedHari.value = hariNames[0] || 'Senin'
   const next: Record<string, DraftHari> = {}
   for (const [hariName, hari] of Object.entries(struktur.hari)) {
     next[hariName] = {
@@ -79,7 +79,8 @@ function syncDrafts(): void {
       slots: hari.slots.map(toDraftSlot)
     }
   }
-  drafts.value = next
+  drafts.value = lengkapiHari(next)
+  if (!drafts.value[selectedHari.value]) selectedHari.value = Object.keys(drafts.value)[0]
   normalizeDraftIds()
 }
 
@@ -92,13 +93,16 @@ watch(
 )
 
 const hariNames = computed(() => Object.keys(drafts.value))
-const missingDays = computed(() => HARI_7.filter((h) => !drafts.value[h]))
+const activeCount = computed(() => Object.values(drafts.value).filter((hari) => hari.aktif).length)
+const copyOptions = computed(() => hariNames.value.filter((hari) => hari !== selectedHari.value))
 const currentHari = computed(() => drafts.value[selectedHari.value])
 const currentHariIssues = computed(() => {
   if (!currentHari.value) return []
   return validateHariSlots(toHari(currentHari.value))
 })
-const allIssues = computed(() => Object.values(drafts.value).flatMap((hari) => validateHariSlots(toHari(hari))))
+const problemDays = computed(() =>
+  hariNames.value.filter((hari) => validateHariSlots(toHari(drafts.value[hari])).length > 0)
+)
 
 function toHari(draft: DraftHari): { aktif: boolean; judul: string; slots: SlotJam[] } {
   let nextJp = 1
@@ -133,27 +137,13 @@ function buildStruktur(): StrukturWaktu {
   }
 }
 
-function addMissingHari(hariName: string): void {
-  if (drafts.value[hariName]) return
-  const template = currentHari.value || Object.values(drafts.value)[0]
-  const slots: DraftSlot[] = template
-    ? template.slots.map((slot) => ({ ...slot }))
-    : [
-        {
-          id: 'B1',
-          tipe: 'kbm',
-          label: '',
-          mulai: '07.00',
-          selesai: '08.20',
-          jumlahJp: 2
-        }
-      ]
-  drafts.value[hariName] = {
-    aktif: true,
-    judul: hariName.toUpperCase(),
-    slots
-  }
+function toggleHari(hariName: string): void {
+  drafts.value = ubahStatusHari(drafts.value, hariName, !drafts.value[hariName].aktif)
+}
+
+function selectHari(hariName: string): void {
   selectedHari.value = hariName
+  isCopyOpen.value = false
 }
 
 function saveSessions(): void {
@@ -222,17 +212,14 @@ function moveSlot(index: number, direction: -1 | 1): void {
   ;[slots[index], slots[target]] = [slots[target], slots[index]]
 }
 
-function copyToOtherDays(): void {
-  if (!currentHari.value) return
-  const source = currentHari.value
-  for (const hariName of hariNames.value) {
-    if (hariName === selectedHari.value) continue
-    drafts.value[hariName] = {
-      aktif: drafts.value[hariName].aktif,
-      judul: drafts.value[hariName].judul,
-      slots: source.slots.map((slot) => ({ ...slot }))
-    }
-  }
+function openCopy(): void {
+  copyTargets.value = []
+  isCopyOpen.value = !isCopyOpen.value
+}
+
+function copyToSelectedDays(): void {
+  drafts.value = salinSesiKeHari(drafts.value, selectedHari.value, copyTargets.value)
+  isCopyOpen.value = false
 }
 
 function tipeLabel(tipe: SlotTipe): string {
@@ -255,14 +242,14 @@ function tipeLabel(tipe: SlotTipe): string {
           <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Sesi KBM & Waktu Belajar</h2>
         </div>
         <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Pilih hari, lalu atur jam mulai, jumlah JP, dan waktu istirahat.
+          Tentukan hari belajar dan hari libur, lalu atur jam mulai, jumlah JP, dan waktu istirahat.
         </p>
       </div>
       <button
         type="button"
         @click="saveSessions"
-        :disabled="allIssues.length > 0"
-        :title="allIssues.length > 0 ? 'Perbaiki masalah waktu terlebih dahulu' : 'Simpan susunan sesi KBM'"
+        :disabled="problemDays.length > 0"
+        :title="problemDays.length > 0 ? `Perbaiki waktu pada hari ${problemDays.join(', ')}` : 'Simpan susunan sesi KBM'"
         class="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700"
       >
         <Save class="h-4 w-4" />
@@ -274,45 +261,47 @@ function tipeLabel(tipe: SlotTipe): string {
       <aside class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-950/60">
         <div class="mb-2 flex items-center justify-between px-2">
           <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hari Belajar</span>
-          <span class="text-[10px] text-slate-400">{{ hariNames.length }} hari</span>
+          <span class="text-[10px] text-slate-400">{{ activeCount }} belajar, {{ hariNames.length - activeCount }} libur</span>
         </div>
         <div class="space-y-1">
-          <button
-            type="button"
+          <div
             v-for="hariName in hariNames"
             :key="hariName"
-            @click="selectedHari = hariName"
             :class="[
-              'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs transition-colors',
+              'flex items-center rounded-lg text-xs transition-colors',
               selectedHari === hariName
                 ? 'bg-emerald-50 font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
                 : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-900'
             ]"
           >
-            <span>{{ hariName }}</span>
-            <span :class="drafts[hariName].aktif ? 'text-emerald-500' : 'text-slate-400'">{{ drafts[hariName].aktif ? 'Aktif' : 'Libur' }}</span>
-          </button>
-        </div>
-        <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800 space-y-3">
-          <label for="hari-aktif" class="flex items-center gap-2 px-2 text-xs text-slate-600 dark:text-slate-300">
-            <input v-if="currentHari" id="hari-aktif" v-model="currentHari.aktif" type="checkbox" class="accent-emerald-600" />
-            Jadwalkan kegiatan pada hari ini
-          </label>
-          <div v-if="missingDays.length > 0" class="px-2">
-            <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Tambah Hari</span>
-            <div class="flex flex-wrap gap-1.5">
-              <button
-                v-for="day in missingDays"
-                :key="day"
-                type="button"
-                @click="addMissingHari(day)"
-                class="rounded-md border border-dashed border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-emerald-500 hover:text-emerald-600 dark:border-slate-700 dark:text-slate-300"
-              >
-                + {{ day }}
-              </button>
-            </div>
+            <button type="button" @click="selectHari(hariName)" :aria-current="selectedHari === hariName" class="flex flex-1 items-center gap-1.5 rounded-lg px-3 py-2.5 text-left">
+              {{ hariName }}
+              <span v-if="problemDays.includes(hariName)" class="text-rose-600 dark:text-rose-400" title="Waktu pada hari ini perlu diperbaiki">
+                <AlertTriangle class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">, waktu perlu diperbaiki</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="drafts[hariName].aktif"
+              :aria-label="`${hariName} hari belajar`"
+              :disabled="drafts[hariName].aktif && activeCount === 1"
+              :title="drafts[hariName].aktif && activeCount === 1 ? 'Minimal satu hari belajar' : drafts[hariName].aktif ? 'Jadikan hari libur' : 'Jadikan hari belajar'"
+              @click="toggleHari(hariName)"
+              :class="[
+                'mr-2 w-16 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed',
+                drafts[hariName].aktif
+                  ? 'border-emerald-300 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'border-slate-300 bg-white text-slate-600 hover:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+              ]"
+            >
+              {{ drafts[hariName].aktif ? 'Belajar' : 'Libur' }}
+            </button>
           </div>
         </div>
+        <p class="mt-3 border-t border-slate-200 px-2 pt-3 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          Tekan Belajar atau Libur untuk mengubah status hari. Isi jadwal pada hari libur disembunyikan dan muncul lagi saat hari itu diaktifkan.
+        </p>
       </aside>
 
       <section v-if="currentHari" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950/60">
@@ -329,11 +318,29 @@ function tipeLabel(tipe: SlotTipe): string {
                 <span class="text-xs text-slate-500">menit</span>
               </div>
             </div>
-            <button type="button" @click="copyToOtherDays" class="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700" title="Salin susunan hari ini ke semua hari lain">
-              <Copy class="h-3.5 w-3.5" /> Salin ke hari lain
+            <button type="button" @click="openCopy" :aria-expanded="isCopyOpen" aria-controls="copy-days" class="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700" title="Pilih hari tujuan salinan">
+              <Copy class="h-3.5 w-3.5" aria-hidden="true" /> Salin ke hari lain
             </button>
           </div>
         </div>
+
+        <fieldset v-if="isCopyOpen" id="copy-days" class="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/60">
+          <legend class="px-1 font-semibold text-slate-700 dark:text-slate-200">Salin sesi {{ selectedHari }} ke</legend>
+          <div class="flex flex-wrap gap-2">
+            <label v-for="hariName in copyOptions" :key="hariName" class="flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              <input v-model="copyTargets" type="checkbox" :value="hariName" class="accent-emerald-600" />
+              {{ hariName }}<span v-if="!drafts[hariName].aktif" class="text-slate-500 dark:text-slate-400">(libur)</span>
+            </label>
+          </div>
+          <p class="mt-2 text-[11px] text-slate-500 dark:text-slate-400">Susunan sesi pada hari yang dipilih akan diganti setelah Anda menekan Simpan Sesi KBM.</p>
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" @click="copyToSelectedDays" :disabled="copyTargets.length === 0" class="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700">
+              {{ copyTargets.length ? `Salin ke ${copyTargets.length} hari` : 'Salin' }}
+            </button>
+            <button type="button" @click="copyTargets = copyOptions.filter((hari) => drafts[hari].aktif)" class="rounded-lg px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800">Pilih semua hari belajar</button>
+            <button type="button" @click="isCopyOpen = false" class="rounded-lg px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800">Batal</button>
+          </div>
+        </fieldset>
 
         <div v-if="currentHariIssues.length > 0" role="alert" class="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
           <div v-for="issue in currentHariIssues" :key="issue" class="flex items-start gap-1.5">
