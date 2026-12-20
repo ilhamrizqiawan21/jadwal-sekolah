@@ -16,7 +16,6 @@ import {
 } from 'lucide-vue-next'
 import { useScheduleStore } from '../../stores/scheduleStore'
 import { useUiStore } from '../../stores/uiStore'
-import { getProjectSnapshot } from '../../utils/project-snapshot'
 import { TingkatTingkat, SemesterTipe } from '@core/types'
 import { shouldConfirmProjectReplacement } from '@core/project-safety'
 
@@ -180,9 +179,12 @@ async function handleSaveFile(): Promise<void> {
   try {
     if (window.api) {
       if (store.filePath) {
-        await window.api.saveProject(store.filePath, getProjectSnapshot(store.proyek))
-        store.dirty = false
-        showFileMsg('✓ Seluruh perubahan berhasil disimpan')
+        const path = store.filePath
+        const saved = await store.saveSnapshot(async data => {
+          await window.api.saveProject(path, data)
+          return path
+        })
+        if (saved) showFileMsg(store.dirty ? 'Masih ada perubahan baru yang belum disimpan' : '✓ Seluruh perubahan berhasil disimpan')
       } else {
         await handleSaveAsFile()
       }
@@ -202,10 +204,8 @@ async function handleSaveAsFile(): Promise<void> {
         .replace(/[^a-z0-9]/g, '-')
         .replace(/-+/g, '-')
       const defaultName = `${safeSchoolName}.jadwal`
-      const savedPath = await window.api.saveFileDialog(defaultName, getProjectSnapshot(store.proyek))
+      const savedPath = await store.saveSnapshot(data => window.api.saveFileDialog(defaultName, data))
       if (savedPath) {
-        store.filePath = savedPath
-        store.dirty = false
         showFileMsg('✓ Berkas berhasil disimpan ke: ' + savedPath)
       }
     }

@@ -88,7 +88,7 @@ export function generateSchedulePrintHtml(data: ProyekData): string {
           const cell = data.jadwal[hari]?.[slot.id]?.[k.id]
           if (cell && cell.length > 0) {
             const a = cell[0] ? formatExportPart(data, cell[0]) : ''
-            const b = cell.length > 1 ? (cell[1] ? formatExportPart(data, cell[1]) : '') : a
+            const b = slot.jp.length !== 1 && cell.length > 1 ? (cell[1] ? formatExportPart(data, cell[1]) : '') : a
             const isSplit = cell.length > 1 && a !== b
             if (isSplit) {
               cellsHtml += `<td class="cell-kbm cell-kbm-split font-bold"><div class="split-wrapper"><span class="split-col split-left">${escapeHtml(a)}</span><span class="split-col split-right">${escapeHtml(b)}</span></div></td>`

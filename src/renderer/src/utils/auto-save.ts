@@ -3,7 +3,7 @@ export type AutoSaveState = 'clean' | 'dirty' | 'saving' | 'error'
 export interface AutoSaveOptions {
   intervalMs?: number
   shouldSave: () => boolean
-  save: () => Promise<void>
+  save: () => Promise<void | boolean>
   onStateChange?: (state: AutoSaveState) => void
 }
 
@@ -24,8 +24,8 @@ export function createAutoSaveController(options: AutoSaveOptions): AutoSaveCont
     saving = true
     options.onStateChange?.('saving')
     try {
-      await options.save()
-      options.onStateChange?.('clean')
+      const clean = await options.save()
+      options.onStateChange?.(clean === false ? 'dirty' : 'clean')
       return true
     } catch {
       options.onStateChange?.('error')

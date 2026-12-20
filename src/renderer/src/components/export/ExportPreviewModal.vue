@@ -101,12 +101,12 @@ function formatSlotWaktu(waktuList: string[]): string {
 }
 
 // Analisis sel KBM untuk mendeteksi split-JP (2 jam dibagi 2 mapel berbeda atau salah satu JP kosong)
-function getCellDisplay(cell: any): { isSplit: boolean; a: string; b: string; single: string } {
+function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: string; b: string; single: string } {
   if (!cell || !Array.isArray(cell) || cell.length === 0) {
     return { isSplit: false, a: '', b: '', single: '' }
   }
   const a = Array.isArray(cell[0]) ? formatExportPart(store.proyek, cell[0]) : ''
-  const b = cell.length > 1 ? (Array.isArray(cell[1]) ? formatExportPart(store.proyek, cell[1]) : '') : a
+  const b = jpCount !== 1 && cell.length > 1 ? (Array.isArray(cell[1]) ? formatExportPart(store.proyek, cell[1]) : '') : a
   const isSplit = cell.length > 1 && a !== b
   if (isSplit) {
     return { isSplit: true, a, b, single: '' }
@@ -394,20 +394,20 @@ function getCellDisplay(cell: any): { isSplit: boolean; a: string; b: string; si
                           <template v-if="store.proyek.jadwal[hariName]?.[slot.id]?.[k.id]">
                             <!-- Format Split-JP: Dua Sub-kolom Vertikal Penuh [ 1 │ 31 ] -->
                             <div
-                              v-if="getCellDisplay(store.proyek.jadwal[hariName][slot.id][k.id]).isSplit"
+                              v-if="getCellDisplay(store.proyek.jadwal[hariName][slot.id][k.id], slot.jp.length).isSplit"
                               class="flex h-7 w-full items-stretch divide-x divide-slate-400 text-[9px] leading-none"
                             >
                               <span class="flex-1 flex items-center justify-center px-0.5 truncate text-center font-bold text-slate-900">
-                                {{ getCellDisplay(store.proyek.jadwal[hariName][slot.id][k.id]).a }}
+                                {{ getCellDisplay(store.proyek.jadwal[hariName][slot.id][k.id], slot.jp.length).a }}
                               </span>
                               <span class="flex-1 flex items-center justify-center px-0.5 truncate text-center font-bold text-slate-900">
-                                {{ getCellDisplay(store.proyek.jadwal[hariName][slot.id][k.id]).b }}
+                                {{ getCellDisplay(store.proyek.jadwal[hariName][slot.id][k.id], slot.jp.length).b }}
                               </span>
                             </div>
 
                             <!-- Format Pelajaran Tunggal Penuh -->
                             <div v-else class="flex h-7 w-full items-center justify-center px-0.5 truncate text-center font-bold text-[9.5px]">
-                              {{ getCellDisplay(store.proyek.jadwal[hariName][slot.id][k.id]).single }}
+                              {{ getCellDisplay(store.proyek.jadwal[hariName][slot.id][k.id], slot.jp.length).single }}
                             </div>
                           </template>
                         </td>

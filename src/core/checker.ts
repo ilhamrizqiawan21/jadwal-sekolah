@@ -32,7 +32,7 @@ export function labelWaktu(
 
 /**
  * Mesin utama pemeriksaan jadwal.
- * Sangat teroptimasi (O(N) single-pass) untuk menjaga performa NFR < 15ms.
+ * Indeks per JP membatasi pencocokan guru pada tim yang mengajar bersamaan.
  */
 export function periksa(p: ProyekData): HasilPemeriksaan {
   const masalahList: Masalah[] = []
@@ -49,15 +49,11 @@ export function periksa(p: ProyekData): HasilPemeriksaan {
   }
 
   // 1. Indexing master data (Pre-computed Maps)
-  const penugasanByKode = new Map<string, Penugasan>()
   const seenCodes = new Map<string, Penugasan[]>()
 
   for (const a of p.master.penugasan) {
     if (a.kode) {
       const codeUpper = a.kode.toUpperCase()
-      if (!penugasanByKode.has(codeUpper)) {
-        penugasanByKode.set(codeUpper, a)
-      }
       if (!seenCodes.has(codeUpper)) seenCodes.set(codeUpper, [])
       seenCodes.get(codeUpper)!.push(a)
     }
@@ -198,16 +194,17 @@ export function periksa(p: ProyekData): HasilPemeriksaan {
     if (!hariRow) continue
 
     // Indeks slot KBM yang valid untuk hari ini
-    const validKbmSlots = new Set<string>()
+    const validKbmSlots = new Map<string, number>()
     for (let si = 0; si < h.slots.length; si++) {
       if (h.slots[si].tipe === 'kbm') {
-        validKbmSlots.add(h.slots[si].id)
+        validKbmSlots.set(h.slots[si].id, h.slots[si].jp.length === 1 ? 1 : 2)
       }
     }
 
     for (const slotId in hariRow) {
       // Abaikan slot non-KBM (upacara, jeda/istirahat, tutup)
-      if (!validKbmSlots.has(slotId)) continue
+      const jpLimit = validKbmSlots.get(slotId)
+      if (!jpLimit) continue
 
       const slotRow = hariRow[slotId]
       if (!slotRow) continue
@@ -225,7 +222,7 @@ export function periksa(p: ProyekData): HasilPemeriksaan {
 
         const checkedGidsThisCell: string[] = []
 
-        const halfLen = Math.max(jpContent.length, 1)
+        const halfLen = Math.min(jpContent.length, jpLimit)
         for (let half = 0; half < halfLen; half++) {
           const kodes = jpContent[half] || []
           for (let ki = 0; ki < kodes.length; ki++) {
@@ -311,6 +308,7 @@ export function periksa(p: ProyekData): HasilPemeriksaan {
   }
 
   // 3. Evaluasi Bentrok (Hanya evaluasi jika total slot dipakai > kapasitas)
+  const teamsByTime = new Map<string, PakaiSlot[]>()
   for (const slotEntry of pakai.values()) {
     const kids = slotEntry.kids
     const cap = kapasitas.get(slotEntry.gid) || 1
@@ -320,6 +318,10 @@ export function periksa(p: ProyekData): HasilPemeriksaan {
     let effectiveCap = cap
     const busyTeachers: string[] = []
     if (gid.startsWith('kode:')) {
+      const time = hari + '#' + slotId + '#' + half
+      const teams = teamsByTime.get(time)
+      if (teams) teams.push(slotEntry)
+      else teamsByTime.set(time, [slotEntry])
       const codeKey = gid.slice(5)
       const meta = codeMetaMap.get(codeKey)
       if (meta) {
@@ -374,6 +376,55 @@ export function periksa(p: ProyekData): HasilPemeriksaan {
     }
   }
 
+  // Satu guru hanya dapat mengisi satu kelas, meski memegang beberapa kode tim.
+  for (const [time, teams] of teamsByTime) {
+    if (teams.length < 2) continue
+    const { hari, slotId, half } = teams[0]
+    const requests = teams.flatMap(team => {
+      const kode = team.gid.slice(5)
+      const available = codeMetaMap.get(kode)!.guru_ids.filter(id => !pakai.has(time + '#' + id))
+      return Array.from(new Set(team.kids), kid => ({ kid, kode, available }))
+    })
+    const assigned = new Map<string, number>()
+    const conflicts = new Set<number>()
+
+    // Cari jalur untuk memindahkan guru yang sudah terpilih ke alternatif lain.
+    function assign(index: number, visited: Set<number>): boolean {
+      if (visited.has(index)) return false
+      visited.add(index)
+      for (const id of requests[index].available) {
+        const previous = assigned.get(id)
+        if (previous === undefined || assign(previous, visited)) {
+          assigned.set(id, index)
+          return true
+        }
+      }
+      return false
+    }
+
+    for (let i = 0; i < requests.length; i++) {
+      const visited = new Set<number>()
+      if (assign(i, visited)) continue
+      // Kelebihan kapasitas satu kode sudah dilaporkan di atas.
+      if (Array.from(visited).some(j => requests[j].kode !== requests[i].kode)) {
+        visited.forEach(j => conflicts.add(j))
+      }
+    }
+    if (!conflicts.size) continue
+    const affected = Array.from(conflicts, i => requests[i])
+    const codes = Array.from(new Set(affected.map(r => r.kode))).sort().join(', ')
+    const kids = Array.from(new Set(affected.map(r => r.kid)))
+    const classes = kids.map(k => namaKelas.get(k) || k).join(', ')
+    const label = getLabel(hari, slotId, half)
+    tambah({
+      jenis: 'bentrok',
+      tingkat: 'error',
+      pesan: `BENTROK: Guru untuk kode ${codes} tidak cukup untuk kelas ${classes} pada ${label}.`,
+      ringkas: `Kode ${codes} · ${classes} · ${label}`,
+      sel: kids.map(kid => [hari, slotId, kid])
+    })
+  }
+
   // 4. Validasi Beban Mengajar (Lebih & Kurang)
   const bebanMasalah = hitungBeban(p, countMap, cellMap, namaGuru, namaKelas, seenCodes)
   for (const m of bebanMasalah) {
@@ -399,103 +450,18 @@ export function preview(
   kelasId: string,
   jp: CellContent
 ): string[] {
-  const warnings: string[] = []
-  const penugasanByKode = new Map<string, Penugasan>()
-  for (const a of p.master.penugasan) {
-    if (a.kode) {
-      penugasanByKode.set(a.kode.toUpperCase(), a)
-    }
-  }
+  const day = p.struktur_waktu.hari[hari]
+  const slot = day?.slots.find(s => s.id === slotId)
+  if (!day?.aktif || slot?.tipe !== 'kbm') return []
 
-  const namaKelas = new Map(p.master.kelas.map((k) => [k.id, k.nama]))
-  const namaGuru = new Map(p.master.guru.map((g) => [g.id, g.nama]))
-
-  const holders = new Map<string, Set<string>>()
-  for (const a of p.master.penugasan) {
-    if (a.kode) {
-      const codeUpper = a.kode.toUpperCase()
-      if (!holders.has(codeUpper)) holders.set(codeUpper, new Set())
-      if (a.guru_ids && a.guru_ids.length > 0) {
-        for (let gi = 0; gi < a.guru_ids.length; gi++) holders.get(codeUpper)!.add(a.guru_ids[gi])
-      } else if (a.guru_id) {
-        holders.get(codeUpper)!.add(a.guru_id)
-      }
-    }
-  }
-
-  function getKunci(kode: string): [string, number] | null {
-    const a = penugasanByKode.get(kode.toUpperCase())
-    if (!a) return null
-    const pemegang = holders.get(kode.toUpperCase()) || new Set([a.guru_id])
-    const gkey = pemegang.size === 1 ? a.guru_id : `kode:${kode.toUpperCase()}`
-    return [gkey, pemegang.size]
-  }
-
-  const slotRow = p.jadwal[hari]?.[slotId] || {}
-  const seenWarnings = new Set<string>()
-
-  for (let half = 0; half < jp.length; half++) {
-    for (const kode of jp[half]) {
-      const kk = getKunci(kode)
-      if (!kk) continue
-      const [gkey, cap] = kk
-      const a = penugasanByKode.get(kode.toUpperCase())!
-      const pemegang = holders.get(kode.toUpperCase()) || new Set([a.guru_id])
-
-      // Cari kelas lain pada slot dan half yang sama
-      const kelasLain: string[] = []
-      for (const [k2, otherJP] of Object.entries(slotRow)) {
-        if (k2 !== kelasId && otherJP[half]) {
-          if (
-            otherJP[half].some((c) => {
-              const kk2 = getKunci(c)
-              return kk2 && kk2[0] === gkey
-            })
-          ) {
-            kelasLain.push(k2)
-          }
-        }
-      }
-
-      // Hitung kapasitas efektif dengan memperhitungkan guru pemegang yang mengajar solo di slot ini
-      let effectiveCap = cap
-      if (gkey.startsWith('kode:')) {
-        for (const [k2, otherJP] of Object.entries(slotRow)) {
-          if (k2 !== kelasId && otherJP[half]) {
-            for (const c of otherJP[half]) {
-              const otherA = penugasanByKode.get(c.toUpperCase())
-              if (otherA && otherA.kode.toUpperCase() !== kode.toUpperCase()) {
-                if (pemegang.has(otherA.guru_id)) {
-                  effectiveCap--
-                }
-              }
-            }
-          }
-        }
-      }
-      effectiveCap = Math.max(0, effectiveCap)
-
-      if (kelasLain.length + 1 > effectiveCap && !seenWarnings.has(gkey)) {
-        seenWarnings.add(gkey)
-        const gNama = gkey.startsWith('kode:')
-          ? `Kode ${kode.toUpperCase()}`
-          : namaGuru.get(a.guru_id) || '?'
-        const kn = kelasLain.map((k) => namaKelas.get(k) || k).join(' dan ')
-        warnings.push(
-          `BENTROK: ${gNama} sudah mengajar di ${kn} pada ${labelWaktu(p, hari, slotId)}`
-        )
-      }
-
-      // Cek apakah guru berhalangan (termasuk seluruh pemegang kode team-teaching)
-      for (const gid of pemegang) {
-        const guru = p.master.guru.find((g) => g.id === gid)
-        if (guru && guru.tidak_bisa && guru.tidak_bisa[hari]?.includes(slotId)) {
-          const msg = `${guru.nama} meminta jam ini kosong`
-          if (!warnings.includes(msg)) warnings.push(msg)
-        }
-      }
-    }
-  }
-
-  return warnings
+  // Gunakan aturan yang sama untuk pratinjau dan pemeriksaan akhir.
+  const row = { ...p.jadwal[hari]?.[slotId], [kelasId]: jp }
+  const result = periksa({
+    ...p,
+    struktur_waktu: { ...p.struktur_waktu, hari: { [hari]: { ...day, slots: [slot] } } },
+    jadwal: { [hari]: { [slotId]: row } }
+  })
+  return (result.per_sel[hari + ':' + slotId + ':' + kelasId] || [])
+    .filter(m => m.jenis === 'bentrok' || m.jenis === 'tidak_bisa')
+    .map(m => m.pesan)
 }

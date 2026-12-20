@@ -326,7 +326,8 @@ function applySuggestion(item: SaranKode | undefined): void {
 
 function getCellRaw(hari: string, slotId: string, kelasId: string): string {
   const cell = store.getCell(hari, slotId, kelasId)
-  return cellTextJP(cell)
+  const slot = store.proyek.struktur_waktu.hari[hari]?.slots.find(s => s.id === slotId)
+  return cellTextJP(slot?.jp.length === 1 ? cell.slice(0, 1) : cell)
 }
 
 function hasClash(hari: string, slotId: string, kelasId: string): boolean {
@@ -384,6 +385,15 @@ function startEditing(hari: string, slotId: string, kelasId: string, initialChar
     input?.select()
   })
 }
+
+function commitPendingEdit(): void {
+  const cell = editingCell.value
+  if (cell && editingText.value !== getCellRaw(cell.hari, cell.slotId, cell.kelasId)) {
+    commitEdit()
+  }
+}
+
+defineExpose({ commitPendingEdit })
 
 function commitEdit(): void {
   if (!editingCell.value) return
@@ -466,10 +476,7 @@ function handleKeyDown(event: KeyboardEvent): void {
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
     event.preventDefault()
-    if (clipboardText.value !== undefined) {
-      const parsed = parseCellJP(clipboardText.value, knownCodes.value)
-      store.setCell(cur.hari, cur.slotId, cur.kelasId, parsed)
-    }
+    store.pasteCell(cur.hari, cur.slotId, cur.kelasId, clipboardText.value)
     return
   }
 

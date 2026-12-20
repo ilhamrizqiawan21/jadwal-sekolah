@@ -1,3 +1,5 @@
+import { parseCellJP } from '../../../core/cell-parser'
+import { getProjectSnapshot } from '../utils/project-snapshot'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import {
@@ -76,6 +78,24 @@ export const useScheduleStore = defineStore('schedule', () => {
   const canRedo = computed(() => redoStack.value.length > 0)
   const terpasang = computed(() => hasilPemeriksaan.value.terpasang)
 
+  let saving = false
+
+  async function saveSnapshot(write: (data: ProyekData) => Promise<string | null>): Promise<string | null> {
+    if (saving) return null
+    saving = true
+    try {
+      const project = proyek.value
+      const snapshot = getProjectSnapshot(project)
+      const path = await write(snapshot)
+      if (!path || project !== proyek.value) return null
+      filePath.value = path
+      dirty.value = JSON.stringify(project) !== JSON.stringify(snapshot)
+      return path
+    } finally {
+      saving = false
+    }
+  }
+
   function runCheck(): void {
     hasilPemeriksaan.value = periksa(proyek.value)
   }
@@ -123,7 +143,7 @@ export const useScheduleStore = defineStore('schedule', () => {
     filePath.value = path
     undoStack.value = []
     redoStack.value = []
-    dirty.value = false
+    dirty.value = path === null
     runCheck()
   }
 
@@ -159,6 +179,8 @@ export const useScheduleStore = defineStore('schedule', () => {
       proyek.value.jadwal[hari][slotId] = {}
     }
 
+    const slot = proyek.value.struktur_waktu.hari[hari]?.slots.find(s => s.id === slotId)
+    if (slot?.jp.length === 1) content = [content[0] || [], []]
     const hasContent = content.some((jp) => jp.length > 0)
     if (hasContent) {
       proyek.value.jadwal[hari][slotId][kelasId] = content
@@ -167,6 +189,12 @@ export const useScheduleStore = defineStore('schedule', () => {
     }
 
     runCheck()
+  }
+
+  function pasteCell(hari: string, slotId: string, kelasId: string, text: string): void {
+    if (!text.trim()) return
+    const codes = new Set(proyek.value.master.penugasan.map(a => a.kode.toUpperCase()))
+    setCell(hari, slotId, kelasId, parseCellJP(text, codes))
   }
 
   function clearCell(hari: string, slotId: string, kelasId: string): void {
@@ -387,7 +415,26 @@ export const useScheduleStore = defineStore('schedule', () => {
     recordHistory()
     const idx = proyek.value.master.penugasan.findIndex((a) => a.id === penugasan.id)
     if (idx !== -1) {
-      proyek.value.master.penugasan[idx] = penugasan
+      const assignments = proyek.value.master.penugasan
+      const oldCode = assignments[idx].kode.toUpperCase()
+      const newCode = penugasan.kode.toUpperCase()
+      assignments[idx] = penugasan
+      // Sel hanya menyimpan kode. Jika masih ada pemegang lain, pertahankan kode lama.
+      if (oldCode !== newCode && !assignments.some(a => a.kode.toUpperCase() === oldCode)) {
+        for (const day of Object.values(proyek.value.jadwal)) {
+          for (const row of Object.values(day)) {
+            for (const [id, cell] of Object.entries(row)) {
+              row[id] = cell.map(jp => {
+                if (!jp.some(code => code.toUpperCase() === oldCode)) return jp
+                if (jp.some(code => code.toUpperCase() === newCode)) {
+                  return jp.filter(code => code.toUpperCase() !== oldCode)
+                }
+                return jp.map(code => code.toUpperCase() === oldCode ? newCode : code)
+              })
+            }
+          }
+        }
+      }
       runCheck()
     }
   }
@@ -440,6 +487,8 @@ export const useScheduleStore = defineStore('schedule', () => {
     loadProjectData,
     loadDummyProject,
     resetToEmptyProject,
+    saveSnapshot,
+    pasteCell,
     setCell,
     clearCell,
     getCell,

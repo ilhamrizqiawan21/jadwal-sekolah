@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow } from 'electron'
+import { app, shell, BrowserWindow, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerIpcHandlers } from './ipc-handlers'
@@ -36,6 +36,21 @@ if (!gotTheLock) {
         contextIsolation: true,
         nodeIntegration: false
       }
+    })
+
+    const win = mainWindow
+    win.webContents.on('will-prevent-unload', (event) => {
+      const choice = dialog.showMessageBoxSync(win, {
+        type: 'warning',
+        title: APP_NAME,
+        message: 'Ada perubahan yang belum disimpan.',
+        detail: 'Kembali ke aplikasi untuk menyimpan perubahan atau keluar tanpa menyimpan.',
+        buttons: ['Kembali', 'Keluar tanpa menyimpan'],
+        defaultId: 0,
+        cancelId: 0
+      })
+      // Di Electron, membatalkan event ini mengizinkan jendela ditutup.
+      if (choice === 1) event.preventDefault()
     })
 
     mainWindow.on('ready-to-show', () => {

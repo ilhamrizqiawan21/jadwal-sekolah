@@ -419,7 +419,7 @@ export async function buildExcelWorkbook(data: ProyekData): Promise<ExcelJS.Work
         for (const k of data.master.kelas) {
           const cell = data.jadwal[hari]?.[slot.id]?.[k.id]
           if (cell) {
-            const txt = formatExportCell(data, cell)
+            const txt = formatExportCell(data, slot.jp.length === 1 ? cell.slice(0, 1) : cell)
             rowData.push(txt)
           } else {
             rowData.push('')

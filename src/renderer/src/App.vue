@@ -84,17 +84,26 @@ watch(
 )
 
 
+const grid = ref<InstanceType<typeof ScheduleGridView> | null>(null)
 const isExporting = ref<boolean>(false)
 const exportStatusMessage = ref<string | null>(null)
 const isExportPreviewOpen = ref<boolean>(false)
 const previewInitialTab = ref<'jadwal' | 'beban'>('jadwal')
+async function saveCurrentFile(): Promise<string | null> {
+  const path = store.filePath
+  if (!path) return null
+  return store.saveSnapshot(async data => {
+    await window.api.saveProject(path, data)
+    return path
+  })
+}
+
 const autoSaveController = createAutoSaveController({
   intervalMs: 60_000,
   shouldSave: () => Boolean(store.filePath && store.dirty && window.api?.saveProject),
   save: async () => {
-    if (!store.filePath || !window.api?.saveProject) return
-    await window.api.saveProject(store.filePath, getProjectSnapshot(store.proyek))
-    store.dirty = false
+    await saveCurrentFile()
+    return !store.dirty
   },
   onStateChange: (state) => uiStore.setAutoSaveStatus(state)
 })
@@ -160,21 +169,13 @@ async function handleOpenFile(): Promise<void> {
 }
 
 async function handleSaveFile(): Promise<void> {
+  grid.value?.commitPendingEdit()
   try {
-    if (window.api?.saveProject) {
-      const projectSnapshot = getProjectSnapshot(store.proyek)
-      if (store.filePath) {
-        await window.api.saveProject(store.filePath, projectSnapshot)
-        store.dirty = false
-        showNotification('✓ Berhasil disimpan')
-      } else {
-        const savedPath = await window.api.saveFileDialog(DEFAULT_FILE_NAME, projectSnapshot)
-        if (savedPath) {
-          store.filePath = savedPath
-          store.dirty = false
-          showNotification('✓ Berhasil disimpan')
-        }
-      }
+    if (window.api) {
+      const savedPath = store.filePath
+        ? await saveCurrentFile()
+        : await store.saveSnapshot(data => window.api.saveFileDialog(DEFAULT_FILE_NAME, data))
+      if (savedPath) showNotification(store.dirty ? 'Masih ada perubahan baru yang belum disimpan' : '✓ Berhasil disimpan')
     } else {
       showNotification('Fitur simpan aktif pada mode desktop Electron')
     }
@@ -184,6 +185,7 @@ async function handleSaveFile(): Promise<void> {
 }
 
 async function handleRefresh(): Promise<void> {
+  grid.value?.commitPendingEdit()
   let confirmed = true
   if (store.dirty) {
     confirmed = await uiStore.showConfirm(
@@ -207,6 +209,7 @@ async function handleRefresh(): Promise<void> {
     )
     return
   }
+  window.removeEventListener('beforeunload', guardUnsavedChanges)
   window.location.reload()
 }
 
@@ -292,7 +295,15 @@ function handleWindowResize(): void {
   lastWindowWidth = currentWidth
 }
 
+function guardUnsavedChanges(event: BeforeUnloadEvent): void {
+  grid.value?.commitPendingEdit()
+  if (!store.dirty) return
+  event.preventDefault()
+  event.returnValue = false
+}
+
 onMounted(() => {
+  window.addEventListener('beforeunload', guardUnsavedChanges)
   uiStore.initTheme()
   window.addEventListener('keydown', handleGlobalKeyDown)
   window.addEventListener('resize', handleWindowResize)
@@ -314,6 +325,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   autoSaveController.stop()
+  window.removeEventListener('beforeunload', guardUnsavedChanges)
   window.removeEventListener('keydown', handleGlobalKeyDown)
   window.removeEventListener('resize', handleWindowResize)
 })
@@ -546,7 +558,7 @@ onUnmounted(() => {
           <!-- Tab 1: Kisi Jadwal & Panel Masalah -->
           <div v-if="uiStore.activeTab === 'jadwal'" key="jadwal" class="flex h-full w-full overflow-hidden">
             <div class="flex-1 overflow-hidden">
-              <ScheduleGridView />
+              <ScheduleGridView ref="grid" />
             </div>
             <IssueSidebar v-if="uiStore.isRightSidebarOpen" />
           </div>
