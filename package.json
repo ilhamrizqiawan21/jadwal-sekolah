@@ -1,6 +1,6 @@
 {
   "name": "jadwal-sekolah",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Aplikasi penyusunan jadwal pendidikan untuk berbagai jenjang dan lembaga",
   "main": "./out/main/index.js",
   "author": "Tim Jadwal Pendidikan",

@@ -4,7 +4,7 @@ Aplikasi desktop Windows untuk menyusun jadwal pembelajaran, mengatur guru, romb
 
 ## Instalasi
 
-1. Jalankan berkas `Jadwal Pendidikan Setup 1.0.0.exe`.
+1. Jalankan berkas `Jadwal Pendidikan Setup 1.1.0.exe`.
 2. Ikuti langkah pemasangan.
 3. Pilih lokasi pemasangan jika diperlukan.
 4. Setelah selesai, buka aplikasi melalui pintasan Desktop atau Start Menu.
@@ -13,7 +13,7 @@ Windows mungkin menampilkan peringatan SmartScreen karena aplikasi belum ditanda
 
 ### Versi portable
 
-Berkas `Jadwal Pendidikan 1.0.0.exe` dapat dijalankan tanpa instalasi. Simpan berkas tersebut di folder yang mudah ditemukan. Data proyek tetap disimpan ke lokasi yang dipilih operator.
+Berkas `Jadwal Pendidikan 1.1.0.exe` dapat dijalankan tanpa instalasi. Simpan berkas tersebut di folder yang mudah ditemukan. Data proyek tetap disimpan ke lokasi yang dipilih operator.
 
 ## Memulai proyek baru
 
@@ -106,8 +106,8 @@ Menu **Pengaturan** menyediakan **Data Demonstrasi** untuk melihat alur aplikasi
 
 Untuk membagikan aplikasi, sertakan:
 
-- `Jadwal Pendidikan Setup 1.0.0.exe` untuk pemasangan biasa.
-- `Jadwal Pendidikan 1.0.0.exe` untuk versi portable.
+- `Jadwal Pendidikan Setup 1.1.0.exe` untuk pemasangan biasa.
+- `Jadwal Pendidikan 1.1.0.exe` untuk versi portable.
 - Berkas `PANDUAN_PENGGUNAAN.md` ini sebagai panduan operator.
 
 Jangan membagikan folder `node_modules`, `src`, atau folder kerja pengembangan kepada operator akhir.
