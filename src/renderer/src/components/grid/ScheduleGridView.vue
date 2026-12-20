@@ -409,7 +409,7 @@ function commitEdit(): void {
     const key = `${hari}#${slotId}#${kelasId}`
     const cellIssues = issuesByCellKey.value[key]
     if (cellIssues && cellIssues.length > 0) {
-      showToast(`⚠️ Bentrok terdeteksi: ${cellIssues[0]}`)
+      showToast(cellIssues[0])
     }
   }
 
@@ -693,7 +693,7 @@ onUnmounted(() => {
                 ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100 font-semibold'
                 : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
             ]"
-            title="Tampilan kisi sel kompak (tinggi 40px)"
+            title="Tampilkan lebih banyak sesi sekaligus"
             :aria-pressed="!isLargeView"
           >
             <Minimize2 class="h-3 w-3" />
@@ -708,11 +708,11 @@ onUnmounted(() => {
                 ? 'bg-white text-emerald-700 shadow-xs dark:bg-emerald-600 dark:text-white font-semibold'
                 : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
             ]"
-            title="Tampilan kisi sel besar & fokus rincian mapel (tinggi 64px)"
+            title="Perbesar sel untuk melihat rincian mata pelajaran"
             :aria-pressed="isLargeView"
           >
             <Maximize2 class="h-3 w-3" />
-            <span class="hidden md:inline">Besar & Fokus</span>
+            <span class="hidden md:inline">Rincian</span>
           </button>
         </div>
 
@@ -724,22 +724,22 @@ onUnmounted(() => {
           :disabled="!store.canUndo"
           @click="store.undo()"
           class="flex items-center space-x-1 rounded-lg p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-30 transition-colors"
-          title="Undo (Ctrl+Z)"
+          title="Urungkan perubahan (Ctrl+Z)"
           aria-label="Batalkan perubahan terakhir"
         >
           <RotateCcw class="h-3.5 w-3.5" />
-          <span class="hidden lg:inline text-[11px]">Undo</span>
+          <span class="hidden lg:inline text-[11px]">Urungkan</span>
         </button>
         <button
           type="button"
           :disabled="!store.canRedo"
           @click="store.redo()"
           class="flex items-center space-x-1 rounded-lg p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-30 transition-colors"
-          title="Redo (Ctrl+Y)"
+          title="Ulangi perubahan (Ctrl+Y)"
           aria-label="Ulangi perubahan terakhir"
         >
           <RotateCw class="h-3.5 w-3.5" />
-          <span class="hidden lg:inline text-[11px]">Redo</span>
+          <span class="hidden lg:inline text-[11px]">Ulangi</span>
         </button>
 
         <div class="h-4 w-px bg-slate-300 dark:bg-slate-700" />
@@ -768,7 +768,7 @@ onUnmounted(() => {
                 : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400'
             ]"
           >
-            {{ errorCount > 0 ? `${errorCount} Bentrok` : 'Bebas Bentrok' }}
+            {{ errorCount > 0 ? `${errorCount} Masalah` : 'Tanpa Bentrok' }}
           </span>
         </button>
       </div>
@@ -841,7 +841,7 @@ onUnmounted(() => {
                   :colspan="kelasList.length"
                   class="border-b border-r border-slate-200 dark:border-slate-800/80 bg-amber-50 dark:bg-amber-500/5 px-3 py-1.5 text-center text-[11px] font-medium text-amber-700 dark:text-amber-300/80 tracking-wide"
                 >
-                  — {{ slot.label || (slot.tipe === 'jeda' ? 'Istirahat' : 'Upacara') }} —
+                  {{ slot.label || (slot.tipe === 'jeda' ? 'Istirahat' : 'Upacara') }}
                 </td>
               </tr>
 

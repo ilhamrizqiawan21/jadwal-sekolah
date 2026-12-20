@@ -152,16 +152,16 @@ async function handleOpenFile(): Promise<void> {
       if (res && res.data) {
         if (
           shouldConfirmProjectReplacement(store.proyek, store.filePath, store.dirty) &&
-          !(await uiStore.showConfirm('Buka berkas baru akan mengganti proyek yang sedang dibuka. Lanjutkan?', {
+          !(await uiStore.showConfirm('Buka jadwal lain? Perubahan yang belum disimpan akan hilang.', {
             title: 'Buka Berkas Proyek',
-            confirmLabel: 'Ya, Buka Berkas'
+            confirmLabel: 'Buka Berkas'
           }))
         ) return
         store.loadProjectData(res.data, res.filePath)
-        showNotification('✓ Berkas berhasil dimuat')
+        showNotification('Jadwal dibuka')
       }
     } else {
-      showNotification('Fitur berkas aktif pada mode aplikasi desktop Electron')
+      showNotification('Gunakan aplikasi desktop untuk membuka berkas.')
     }
   } catch (err: any) {
     await uiStore.showAlert(`Gagal membuka berkas: ${err.message}`, 'Gagal Membuka Berkas', 'danger')
@@ -175,9 +175,9 @@ async function handleSaveFile(): Promise<void> {
       const savedPath = store.filePath
         ? await saveCurrentFile()
         : await store.saveSnapshot(data => window.api.saveFileDialog(DEFAULT_FILE_NAME, data))
-      if (savedPath) showNotification(store.dirty ? 'Masih ada perubahan baru yang belum disimpan' : '✓ Berhasil disimpan')
+      if (savedPath) showNotification(store.dirty ? 'Ada perubahan baru. Simpan lagi.' : 'Jadwal tersimpan')
     } else {
-      showNotification('Fitur simpan aktif pada mode desktop Electron')
+      showNotification('Gunakan aplikasi desktop untuk menyimpan jadwal.')
     }
   } catch (err: any) {
     await uiStore.showAlert(`Gagal menyimpan berkas: ${err.message}`, 'Gagal Menyimpan Berkas', 'danger')
@@ -203,8 +203,8 @@ async function handleRefresh(): Promise<void> {
   })
   if (!saved) {
     await uiStore.showAlert(
-      'Refresh dibatalkan karena state proyek tidak dapat diamankan di memori sesi.',
-      'Refresh Dibatalkan',
+      'Aplikasi tidak dapat menyimpan salinan sementara. Simpan jadwal sebelum mencoba lagi.',
+      'Muat Ulang Dibatalkan',
       'danger'
     )
     return
@@ -221,10 +221,10 @@ async function handleExportExcel(): Promise<void> {
         isExporting.value = true
         await window.api.exportExcel(savePath, getProjectSnapshot(store.proyek))
         isExporting.value = false
-        showNotification('✓ Ekspor Excel (.xlsx) selesai')
+        showNotification('Berkas Excel tersimpan')
       }
     } else {
-      showNotification('Ekspor Excel tersedia di desktop')
+      showNotification('Gunakan aplikasi desktop untuk menyimpan berkas Excel.')
     }
   } catch (err: any) {
     isExporting.value = false
@@ -240,14 +240,14 @@ async function handlePrintPdf(): Promise<void> {
         isExporting.value = true
         await window.api.printToPdf(savePath, getProjectSnapshot(store.proyek))
         isExporting.value = false
-        showNotification('✓ Berkas PDF berhasil dicetak')
+        showNotification('Berkas PDF tersimpan')
       }
     } else {
       window.print()
     }
   } catch (err: any) {
     isExporting.value = false
-    await uiStore.showAlert(`Gagal mencetak PDF: ${err.message}`, 'Gagal Cetak PDF', 'danger')
+    await uiStore.showAlert(`PDF tidak dapat disimpan. ${err.message}`, 'Gagal Menyimpan PDF', 'danger')
   }
 }
 
@@ -379,8 +379,8 @@ onUnmounted(() => {
             type="button"
             @click="uiStore.toggleLeftSidebar"
             class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900/80 dark:hover:bg-emerald-500/15 text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-slate-800 transition-colors"
-            title="Ciutkan Sidebar (Ctrl+B)"
-            aria-label="Ciutkan Sidebar"
+            title="Ciutkan menu (Ctrl+B)"
+            aria-label="Ciutkan menu"
           >
             <Menu class="h-4 w-4" />
           </button>
@@ -397,8 +397,8 @@ onUnmounted(() => {
           type="button"
           @click="uiStore.toggleLeftSidebar"
           class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900/80 dark:hover:bg-emerald-500/15 text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-slate-800 transition-colors"
-          title="Buka Sidebar (Ctrl+B)"
-          aria-label="Buka Sidebar"
+          title="Buka menu (Ctrl+B)"
+          aria-label="Buka menu"
         >
           <Menu class="h-4 w-4" />
         </button>
@@ -474,7 +474,7 @@ onUnmounted(() => {
                   ? 'h-10 w-10 mx-auto justify-center'
                   : 'w-full py-2.5 px-3 space-x-3'
               ]"
-              title="Pratinjau Lembar Cetak Dokumen A4 & Ekspor"
+              title="Lihat jadwal dan beban mengajar sebelum menyimpan PDF atau Excel"
             >
               <Printer class="h-4 w-4 shrink-0 text-indigo-500 dark:text-indigo-400" />
               <span v-if="!uiStore.isLeftSidebarCollapsed" class="truncate font-medium">Cetak & Ekspor</span>
@@ -488,17 +488,17 @@ onUnmounted(() => {
             v-if="!uiStore.isLeftSidebarCollapsed"
             class="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500"
           >
-            Pembaruan Aplikasi
+            Tentang Aplikasi
           </div>
           <button
             type="button"
             @click="openGithubRepository"
             class="flex items-center rounded-xl font-medium text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-200 transition-colors"
             :class="uiStore.isLeftSidebarCollapsed ? 'h-10 w-10 mx-auto justify-center' : 'w-full py-2.5 px-3 space-x-3'"
-            title="Buka repositori GitHub untuk melihat pembaruan aplikasi"
+            title="Buka halaman Jadwal Pendidikan di GitHub"
           >
             <ExternalLink class="h-4 w-4 shrink-0 text-sky-500 dark:text-sky-400" />
-            <span v-if="!uiStore.isLeftSidebarCollapsed" class="truncate font-medium">Update Aplikasi</span>
+            <span v-if="!uiStore.isLeftSidebarCollapsed" class="truncate font-medium">Buka GitHub</span>
           </button>
         </div>
       </div>
@@ -514,7 +514,7 @@ onUnmounted(() => {
               ? 'h-10 w-10 mx-auto justify-center'
               : 'w-full py-2 px-3 justify-between'
           ]"
-          :title="uiStore.theme === 'dark' ? 'Ganti ke Mode Terang (Light Mode)' : 'Ganti ke Mode Gelap (Dark Mode)'"
+          :title="uiStore.theme === 'dark' ? 'Gunakan mode terang' : 'Gunakan mode gelap'"
         >
           <div class="flex items-center space-x-2.5">
             <Sun v-if="uiStore.theme === 'dark'" class="h-4 w-4 shrink-0 text-amber-400" />
@@ -534,7 +534,7 @@ onUnmounted(() => {
         <!-- Informasi Berkas Ringkas (Expanded Only) -->
         <div v-if="!uiStore.isLeftSidebarCollapsed" class="px-2 pt-0.5 text-[10px] text-slate-400 dark:text-slate-500 truncate flex items-center space-x-1.5">
           <span class="truncate" :title="store.filePath || 'Belum disimpan'">
-            📁 {{ store.filePath ? store.filePath.split(/[\\/]/).pop() : 'Belum tersimpan di disk' }}
+            {{ store.filePath ? store.filePath.split(/[\\/]/).pop() : 'Belum disimpan' }}
           </span>
         </div>
       </div>

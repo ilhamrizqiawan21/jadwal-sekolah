@@ -50,28 +50,28 @@ const tabConfigs: Record<ActiveTab, BreadcrumbConfig> = {
     icon: Calendar
   },
   beban: {
-    kategori: 'Master Data',
-    label: 'Beban Mengajar & Penugasan',
+    kategori: 'Data Sekolah',
+    label: 'Beban Mengajar',
     icon: Layers
   },
   guru: {
-    kategori: 'Master Data',
-    label: 'Guru & Ketersediaan Jam',
+    kategori: 'Data Sekolah',
+    label: 'Guru & Izin',
     icon: Users
   },
   kelas: {
-    kategori: 'Master Data',
-    label: 'Rombongan Belajar (Kelas)',
+    kategori: 'Data Sekolah',
+    label: 'Data Kelas',
     icon: GraduationCap
   },
   sesi: {
-    kategori: 'Konfigurasi Jadwal',
-    label: 'Sesi KBM & Waktu Belajar',
+    kategori: 'Jadwal',
+    label: 'Sesi KBM',
     icon: Clock
   },
   pengaturan: {
-    kategori: 'Konfigurasi',
-    label: 'Pengaturan & Format Dokumen',
+    kategori: 'Pengaturan',
+    label: 'Berkas & Kop Surat',
     icon: Settings
   }
 }
@@ -85,7 +85,7 @@ const errorCount = computed(() => {
 })
 
 const fileName = computed(() => {
-  if (!store.filePath) return 'Proyek Baru (Belum Disimpan)'
+  if (!store.filePath) return 'Belum disimpan'
   return store.filePath.split(/[\\/]/).pop() || store.filePath
 })
 
@@ -165,7 +165,7 @@ function openIssues(): void {
         type="button"
         @click="emit('open-file')"
         class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
-        title="Buka atau impor berkas proyek .jadwal"
+        title="Buka berkas .jadwal"
       >
         <FolderOpen class="h-3.5 w-3.5 text-slate-400" />
         <span class="hidden xl:inline">Buka</span>
@@ -188,7 +188,7 @@ function openIssues(): void {
         title="Muat ulang tampilan aplikasi tanpa menutup jendela (Ctrl+R)"
       >
         <RefreshCw class="h-3.5 w-3.5 text-slate-400" />
-        <span class="hidden xl:inline">Refresh</span>
+        <span class="hidden xl:inline">Muat Ulang</span>
       </button>
 
       <!-- 4. Status Bentrok Jadwal -->
@@ -201,13 +201,13 @@ function openIssues(): void {
             ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/50'
             : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800'
         ]"
-        :title="errorCount > 0 ? `${errorCount} bentrok ditemukan. Klik untuk buka panel rincian masalah` : 'Jadwal bebas bentrok guru'"
-        :aria-label="errorCount > 0 ? `Buka rincian ${errorCount} bentrok` : 'Jadwal bebas bentrok guru'"
+        :title="errorCount > 0 ? `Lihat ${errorCount} masalah jadwal` : 'Lihat hasil pemeriksaan jadwal'"
+        :aria-label="errorCount > 0 ? `Lihat ${errorCount} masalah jadwal` : 'Lihat hasil pemeriksaan jadwal'"
       >
         <AlertTriangle v-if="errorCount > 0" class="h-3.5 w-3.5 text-rose-500" />
         <CheckCircle2 v-else class="h-3.5 w-3.5 text-emerald-500" />
         <span class="hidden md:inline font-mono">
-          {{ errorCount > 0 ? `${errorCount} Bentrok` : 'Bebas Bentrok' }}
+          {{ errorCount > 0 ? `${errorCount} Masalah` : 'Tanpa Bentrok' }}
         </span>
       </button>
 
@@ -221,8 +221,8 @@ function openIssues(): void {
             ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900/60 font-semibold'
             : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800'
         ]"
-        :title="store.dirty ? 'Ada perubahan belum disimpan. Klik untuk Simpan (Ctrl+S)' : 'Semua perubahan telah tersimpan'"
-        :aria-label="store.dirty ? 'Simpan perubahan proyek' : 'Semua perubahan telah tersimpan'"
+        title="Simpan jadwal (Ctrl+S)"
+        aria-label="Simpan jadwal"
       >
         <span
           v-if="store.dirty"
@@ -230,14 +230,14 @@ function openIssues(): void {
         />
         <Save class="h-3.5 w-3.5" :class="store.dirty ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'" />
         <span class="hidden sm:inline">
-          {{ store.dirty ? 'Simpan' : 'Tersimpan' }}
+          {{ store.dirty || !store.filePath ? 'Simpan' : 'Tersimpan' }}
         </span>
       </button>
 
       <!-- 6. Nama Berkas Jadwal (Compact Pill) -->
       <div
         class="hidden lg:flex items-center space-x-1.5 rounded-lg bg-slate-100 px-2 py-1 text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-400 border border-slate-200/80 dark:border-slate-800 max-w-[160px] truncate"
-        :title="store.filePath || 'Belum disimpan ke berkas fisik'"
+        :title="store.filePath || 'Belum disimpan'"
       >
         <FileText class="h-3 w-3 text-slate-400 shrink-0" />
         <span class="truncate font-mono">{{ fileName }}</span>

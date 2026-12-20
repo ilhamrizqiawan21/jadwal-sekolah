@@ -79,7 +79,7 @@ export function generateSchedulePrintHtml(data: ProyekData): string {
 
     hariKbm.slots.forEach((slot, sIdx) => {
       const isKbm = slot.tipe === 'kbm'
-      const jamKeLabel = isKbm ? (slot.jp.length > 0 ? slot.jp.join('-') : slot.label) : '—'
+      const jamKeLabel = isKbm ? (slot.jp.length > 0 ? slot.jp.join('-') : slot.label) : '-'
       const waktuLabel = formatSlotWaktu(slot.waktu)
       let cellsHtml = ''
 
@@ -102,7 +102,7 @@ export function generateSchedulePrintHtml(data: ProyekData): string {
           }
         })
       } else {
-        const labelFormatted = `— ${(slot.label || '').toUpperCase().split('').join(' ')} —`
+        const labelFormatted = (slot.label || '-').toUpperCase()
         cellsHtml = `<td colspan="${kelasList.length}" class="cell-nonkbm-merged font-bold tracking-widest">${escapeHtml(labelFormatted)}</td>`
       }
 
@@ -519,7 +519,7 @@ function sanitizeImageDataUrl(dataUrl: string): string | null {
 }
 
 function formatSlotWaktu(waktuList: string[]): string {
-  if (!waktuList || waktuList.length === 0) return '—'
+  if (!waktuList || waktuList.length === 0) return '-'
   if (waktuList.length === 1) return waktuList[0].replace('-', ' - ')
   const first = waktuList[0].split('-')[0].trim()
   const last =

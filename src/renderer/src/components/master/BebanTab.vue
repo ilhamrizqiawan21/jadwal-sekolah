@@ -122,12 +122,12 @@ function editPenugasan(a: Penugasan): void {
 async function savePenugasan(): Promise<void> {
   const kodeError = validateRequiredField(formPenugasan.value.kode, 'Kode mapel')
   if (kodeError) {
-    await uiStore.showAlert(kodeError, 'Validasi Penugasan', 'warning')
+    await uiStore.showAlert(kodeError, 'Periksa Kode', 'warning')
     return
   }
   const mapelError = validateRequiredField(formPenugasan.value.mapel, 'Mata pelajaran')
   if (mapelError) {
-    await uiStore.showAlert(mapelError, 'Validasi Penugasan', 'warning')
+    await uiStore.showAlert(mapelError, 'Periksa Mata Pelajaran', 'warning')
     return
   }
 
@@ -135,12 +135,12 @@ async function savePenugasan(): Promise<void> {
   if (formPenugasan.value.is_team_teaching) {
     const teamError = validateTeamTeaching(formPenugasan.value.guru_ids || [])
     if (teamError) {
-      await uiStore.showAlert(teamError, 'Validasi Penugasan', 'warning')
+      await uiStore.showAlert(teamError, 'Periksa Tim Pengajar', 'warning')
       return
     }
   } else {
     if (!formPenugasan.value.guru_id) {
-      await uiStore.showAlert('Harap pilih guru pengampu terlebih dahulu.', 'Validasi Penugasan', 'warning')
+      await uiStore.showAlert('Pilih guru yang mengajar mata pelajaran ini.', 'Guru Belum Dipilih', 'warning')
       return
     }
   }
@@ -178,7 +178,7 @@ async function savePenugasan(): Promise<void> {
 }
 
 async function removePenugasan(penugasanId: string): Promise<void> {
-  const confirmed = await uiStore.showConfirm('Yakin ingin menghapus penugasan ini?', {
+  const confirmed = await uiStore.showConfirm('Hapus penugasan ini? Jika tidak ada guru lain yang memakai kodenya, kode juga akan dihapus dari jadwal.', {
     title: 'Hapus Penugasan',
     confirmLabel: 'Ya, Hapus',
     variant: 'danger'
@@ -193,7 +193,7 @@ function getGuruDisplay(a: Penugasan): string {
     const gurus = a.guru_ids.map((gid: string) => guruList.value.find((g) => g.id === gid))
     const codes = gurus.map((guru) => guru ? getGuruCode(guru) : '').filter(Boolean).join(' & ')
     const names = gurus.map((guru, index) => guru?.nama || a.guru_ids?.[index] || '').filter(Boolean).join(' & ')
-    return `[${codes}] [Team Teaching] ${names}`
+    return `[${codes}] Tim pengajar: ${names}`
   }
   const single = guruList.value.find((g) => g.id === a.guru_id)
   return single ? `[${getGuruCode(single)}] ${single.nama}` : 'Belum ditentukan'
@@ -207,7 +207,7 @@ function getGuruDisplay(a: Penugasan): string {
       <div>
         <h2 class="text-base font-semibold text-slate-800 dark:text-slate-100">Beban Mengajar & Penugasan Guru</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400">
-          Kelola kode mata pelajaran, guru pengampu (termasuk team teaching), dan alokasi JP per kelas.
+          Pilih guru atau tim pengajar, lalu tentukan jumlah jam pelajaran (JP) tiap kelas per minggu.
         </p>
       </div>
 
@@ -234,7 +234,7 @@ function getGuruDisplay(a: Penugasan): string {
           <h3 id="penugasan-dialog-title" class="text-sm font-semibold text-slate-800 dark:text-slate-100">
             {{ store.proyek.master.penugasan.some(p => p.id === formPenugasan.id) ? 'Edit Penugasan Guru' : 'Tambah Penugasan Guru' }}
           </h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Tentukan kode, mata pelajaran, dan distribusi JP per kelas</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Isi jumlah JP untuk kelas yang diajar.</p>
         </div>
 
         <div class="flex-1 overflow-y-auto p-6 space-y-4">
@@ -248,7 +248,7 @@ function getGuruDisplay(a: Penugasan): string {
                 placeholder="Contoh: 1, 2A, MAT-1, PJOK"
                 class="w-full rounded-lg border border-slate-300 bg-white text-slate-900 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
-              <p class="mt-1 text-[10px] text-slate-400">Kode ini tampil di kisi jadwal. Sistem mengisinya otomatis saat menambah data.</p>
+              <p class="mt-1 text-[10px] text-slate-400">Gunakan kode ini saat mengisi jadwal.</p>
             </div>
 
             <div>
@@ -268,7 +268,7 @@ function getGuruDisplay(a: Penugasan): string {
             <div class="flex items-center justify-between mb-3">
               <div class="flex items-center space-x-2">
                 <Users class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">Mode Team Teaching</span>
+                <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">Tim Pengajar</span>
               </div>
               <label for="team-teaching-toggle" class="relative inline-flex items-center cursor-pointer">
                 <input
@@ -297,7 +297,7 @@ function getGuruDisplay(a: Penugasan): string {
 
             <!-- Multi Guru (Team Teaching) -->
             <div v-else class="space-y-2">
-              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Pilih Guru Tim (Minimal 2)</label>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Pilih minimal dua guru</label>
               <div class="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto p-1">
                 <label
                   v-for="g in guruList"
@@ -319,7 +319,7 @@ function getGuruDisplay(a: Penugasan): string {
           <!-- Matriks Distribusi JP Per Kelas -->
           <div>
               <span class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
-              Alokasi JP per Kelas (Isi jam pelajaran per minggu)
+              JP per Minggu untuk Tiap Kelas
               </span>
             <div class="grid grid-cols-4 gap-2.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
               <div
@@ -385,7 +385,7 @@ function getGuruDisplay(a: Penugasan): string {
             class="text-center"
           >
             <td colspan="7" class="p-8 text-xs text-slate-400 dark:text-slate-500">
-              Belum ada penugasan beban mengajar. Klik tombol Tambah Penugasan di atas.
+              Belum ada penugasan. Pilih Tambah Penugasan untuk memasukkan mata pelajaran pertama.
             </td>
           </tr>
 
@@ -403,7 +403,7 @@ function getGuruDisplay(a: Penugasan): string {
                     ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
                     : 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20'
                 ]"
-                :title="kodeClashes[a.kode] ? 'Peringatan: Kode ini dipakai oleh beberapa guru berbeda!' : 'Kode valid'"
+                :title="kodeClashes[a.kode] ? 'Beberapa guru memakai kode ini' : 'Kode mata pelajaran'"
               >
                 {{ a.kode }}
               </span>

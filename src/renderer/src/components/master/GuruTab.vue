@@ -131,7 +131,7 @@ function editGuru(guru: Guru): void {
 async function saveGuru(): Promise<void> {
   const namaError = validateRequiredField(formGuru.value.nama, 'Nama guru')
   if (namaError) {
-    await uiStore.showAlert(namaError, 'Validasi Data Guru', 'warning')
+    await uiStore.showAlert(namaError, 'Periksa Nama Guru', 'warning')
     return
   }
 
@@ -163,7 +163,7 @@ async function saveGuru(): Promise<void> {
 
 async function removeGuru(guruId: string): Promise<void> {
   const confirmed = await uiStore.showConfirm(
-    'Yakin ingin menghapus guru ini? Seluruh penugasan terkait akan terpengaruh.',
+      'Hapus guru ini? Penugasan tanpa guru pengganti akan dihapus dari jadwal.',
     {
       title: 'Hapus Data Guru',
       confirmLabel: 'Ya, Hapus',
@@ -287,7 +287,7 @@ function clearDayUnavailable(hari: string): void {
           v-if="filteredGurus.length === 0"
           class="p-6 text-center text-xs text-slate-400 dark:text-slate-500"
         >
-          {{ guruSearch ? 'Guru tidak ditemukan.' : 'Belum ada guru. Klik tombol Tambah di atas.' }}
+          {{ guruSearch ? 'Guru tidak ditemukan. Coba nama, kode, atau NIP lain.' : 'Pilih Tambah untuk memasukkan guru pertama.' }}
         </div>
 
         <div
@@ -368,12 +368,12 @@ function clearDayUnavailable(hari: string): void {
             </span>
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400">
-            Matriks ketersediaan jam mengajar (klik sel untuk menandai jam berhalangan / izin)
+            Klik jam saat guru tidak bisa mengajar. Klik lagi untuk membatalkan.
           </p>
         </div>
         <div v-else>
           <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Pilih Guru</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Pilih salah satu guru di kolom kiri untuk mengatur jadwal izinnya</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Pilih nama guru untuk melihat jam mengajarnya.</p>
         </div>
 
         <div v-if="activeGuru" class="flex items-center space-x-2">
@@ -398,7 +398,7 @@ function clearDayUnavailable(hari: string): void {
             </div>
             <div class="flex items-center space-x-1.5">
               <span class="h-3 w-3 rounded bg-rose-100 border border-rose-300 dark:bg-rose-500/20 dark:border-rose-500/40"></span>
-              <span class="text-rose-600 dark:text-rose-400 font-medium">Berhalangan (Tidak Bisa)</span>
+              <span class="text-rose-600 dark:text-rose-400 font-medium">Berhalangan</span>
             </div>
           </div>
         </div>
@@ -451,7 +451,7 @@ function clearDayUnavailable(hari: string): void {
                     <span v-if="isSlotUnavailable(day.hari, slot.id)">✕</span>
                     <span v-else>✓</span>
                   </button>
-                  <span v-else class="text-slate-400 dark:text-slate-600 text-[10px]">—</span>
+                  <span v-else class="text-slate-400 dark:text-slate-600 text-[10px]">-</span>
                 </td>
 
                 <td class="px-3 py-2 text-right">
@@ -482,7 +482,7 @@ function clearDayUnavailable(hari: string): void {
       <div v-else class="flex flex-1 items-center justify-center p-8 text-center text-xs text-slate-500 dark:text-slate-400">
         <div>
           <Calendar class="mx-auto h-8 w-8 text-slate-400 dark:text-slate-600 mb-2" />
-          <p>Pilih salah satu guru di sebelah kiri untuk melihat dan menyunting matriks ketersediaan jam mengajarnya.</p>
+          <p>Di sini Anda bisa menandai jam saat guru berhalangan atau izin seharian.</p>
         </div>
       </div>
     </div>
@@ -503,7 +503,7 @@ function clearDayUnavailable(hari: string): void {
             <h3 id="guru-modal-title" class="text-sm font-bold text-slate-900 dark:text-slate-100">
               {{ store.proyek.master.guru.some(g => g.id === formGuru.id) ? 'Edit Data Guru' : 'Tambah Guru Baru' }}
             </h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Masukkan identitas lengkap guru &amp; kode pengampu</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Nama guru wajib diisi.</p>
           </div>
           <button
             type="button"
@@ -592,7 +592,7 @@ function clearDayUnavailable(hari: string): void {
             class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors shadow-sm"
           >
             <Check class="h-3.5 w-3.5" />
-            <span>Simpan Data</span>
+            <span>Simpan Guru</span>
           </button>
         </div>
       </div>

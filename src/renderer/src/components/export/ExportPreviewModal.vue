@@ -85,13 +85,12 @@ function triggerExportExcel(): void {
 
 // Format teks label non-KBM (misal: "I S T I R A H A T")
 function formatNonKbmLabel(label: string): string {
-  if (!label) return '—'
-  return `— ${label.toUpperCase().split('').join(' ')} —`
+  return label ? label.toUpperCase() : '-'
 }
 
 // Format rentang jam menjadi satu baris bersih (misal: "07.20 - 08.40")
 function formatSlotWaktu(waktuList: string[]): string {
-  if (!waktuList || waktuList.length === 0) return '—'
+  if (!waktuList || waktuList.length === 0) return '-'
   if (waktuList.length === 1) return waktuList[0].replace('-', ' - ')
   const first = waktuList[0].split('-')[0].trim()
   const last =
@@ -139,13 +138,13 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
         </div>
         <div>
           <h2 id="export-preview-title" class="text-sm font-semibold tracking-wide text-slate-100 flex items-center space-x-2">
-            <span>Pratinjau Lembar Cetak Dokumen</span>
+            <span>Pratinjau Cetak</span>
             <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-mono text-emerald-400 border border-slate-700">
-              Kertas: A4 Standar
+              A4
             </span>
           </h2>
           <p class="text-[11px] text-slate-400">
-            Periksa format kop lembaga, garis pemisah, dan tanda tangan sebelum menyimpan
+            Periksa kop surat dan tanda tangan sebelum menyimpan.
           </p>
         </div>
       </div>
@@ -165,7 +164,7 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
           :aria-selected="activeDocTab === 'jadwal'"
         >
           <Calendar class="h-3.5 w-3.5" />
-          <span>1. Matriks Jadwal Pelajaran</span>
+          <span>1. Jadwal Pelajaran</span>
         </button>
 
         <button
@@ -212,8 +211,8 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
             type="button"
             @click="resetZoom"
             class="rounded-lg p-1.5 hover:bg-slate-800 hover:text-slate-200 transition-colors"
-            title="Reset Ukuran (100%)"
-            aria-label="Reset ukuran pratinjau ke 100 persen"
+            title="Kembali ke ukuran asli (100%)"
+            aria-label="Kembalikan ukuran pratinjau ke 100 persen"
           >
             <RotateCcw class="h-3.5 w-3.5" />
           </button>
@@ -224,7 +223,7 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
           type="button"
           @click="triggerExportPdf"
           class="flex items-center space-x-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500 transition-colors shadow-sm shadow-indigo-900/40"
-          title="Simpan sebagai berkas PDF resmi (A4)"
+          title="Simpan sebagai PDF ukuran A4"
         >
           <Printer class="h-3.5 w-3.5" />
           <span>Simpan PDF (A4)</span>
@@ -321,7 +320,7 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
               JADWAL PELAJARAN UTAMA
             </h3>
             <p class="text-xs text-slate-700 font-medium">
-              SEMESTER {{ store.proyek.meta.semester }} — TAHUN PELAJARAN {{ store.proyek.meta.tahun_pelajaran || '-' }}
+              SEMESTER {{ store.proyek.meta.semester }} · TAHUN PELAJARAN {{ store.proyek.meta.tahun_pelajaran || '-' }}
             </p>
           </div>
 
@@ -367,7 +366,7 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
 
                       <!-- Kolom Jam Ke: Jika non-KBM (Upacara/Istirahat) tampilkan strip rapi -->
                       <td class="border-r border-slate-400 bg-white text-center font-bold px-1 py-0.5 text-slate-800 text-[10px] align-middle">
-                        {{ slot.tipe === 'kbm' ? (slot.jp.length > 0 ? slot.jp.join('-') : slot.label) : '—' }}
+                        {{ slot.tipe === 'kbm' ? (slot.jp.length > 0 ? slot.jp.join('-') : slot.label) : '-' }}
                       </td>
 
                       <!-- Kolom Waktu: Format rentang jam rapi satu baris (07.20 - 08.40) -->
@@ -430,7 +429,7 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
               DAFTAR PEMBAGIAN TUGAS DAN BEBAN MENGAJAR GURU
             </h3>
             <p class="text-xs text-slate-700 font-medium">
-              TAHUN PELAJARAN {{ store.proyek.meta.tahun_pelajaran || '-' }} — SEMESTER {{ store.proyek.meta.semester }}
+              TAHUN PELAJARAN {{ store.proyek.meta.tahun_pelajaran || '-' }} · SEMESTER {{ store.proyek.meta.semester }}
             </p>
           </div>
 

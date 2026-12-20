@@ -92,7 +92,7 @@ function editKelas(k: Kelas): void {
 async function saveKelas(): Promise<void> {
   const namaError = validateRequiredField(formKelas.value.nama, 'Nama rombel / kelas')
   if (namaError) {
-    await uiStore.showAlert(namaError, 'Validasi Kelas', 'warning')
+    await uiStore.showAlert(namaError, 'Periksa Nama Kelas', 'warning')
     return
   }
 
@@ -119,7 +119,7 @@ async function saveKelas(): Promise<void> {
 
 async function removeKelas(kelasId: string): Promise<void> {
   const confirmed = await uiStore.showConfirm(
-    'Yakin ingin menghapus kelas ini? Seluruh data jadwal di kelas ini akan dihapus.',
+      'Hapus kelas ini beserta seluruh jadwalnya?',
     {
       title: 'Hapus Kelas',
       confirmLabel: 'Ya, Hapus',
@@ -155,9 +155,9 @@ function getGuruName(guruId: string | null | undefined): string {
     <!-- Header -->
     <div class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-6 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-950/60 dark:shadow-lg mb-4">
       <div>
-        <h2 class="text-base font-semibold text-slate-800 dark:text-slate-100">Manajemen Rombongan Belajar (Kelas)</h2>
+        <h2 class="text-base font-semibold text-slate-800 dark:text-slate-100">Daftar Kelas</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400">
-          Atur daftar rombel, tingkat kelas, wali kelas, dan urutan tampilan kolom pada kisi jadwal.
+          Urutan kelas di sini menentukan urutan kolom pada jadwal.
         </p>
       </div>
 
@@ -167,7 +167,7 @@ function getGuruName(guruId: string | null | undefined): string {
         class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-500 transition-colors shadow-md shadow-emerald-900/30"
       >
         <Plus class="h-4 w-4" />
-        <span>Tambah Kelas Baru</span>
+        <span>Tambah Kelas</span>
       </button>
     </div>
 
@@ -181,9 +181,9 @@ function getGuruName(guruId: string | null | undefined): string {
     >
       <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         <h3 id="kelas-dialog-title" class="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-1">
-          {{ store.proyek.master.kelas.some(k => k.id === formKelas.id) ? 'Edit Kelas' : 'Tambah Kelas Baru' }}
+          {{ store.proyek.master.kelas.some(k => k.id === formKelas.id) ? 'Edit Kelas' : 'Tambah Kelas' }}
         </h3>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Lengkapi informasi rombongan belajar</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Wali kelas bisa dipilih nanti.</p>
 
         <div class="space-y-4">
           <div>
@@ -267,7 +267,7 @@ function getGuruName(guruId: string | null | undefined): string {
             class="text-center"
           >
             <td colspan="6" class="p-8 text-xs text-slate-400 dark:text-slate-500">
-              Belum ada kelas. Klik tombol Tambah Kelas Baru di atas.
+              Pilih Tambah Kelas untuk membuat kolom pertama pada jadwal.
             </td>
           </tr>
 

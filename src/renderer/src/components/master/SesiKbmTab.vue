@@ -255,7 +255,7 @@ function tipeLabel(tipe: SlotTipe): string {
           <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Sesi KBM & Waktu Belajar</h2>
         </div>
         <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Atur jam belajar sesuai kalender dan kebiasaan masing-masing lembaga. Setiap hari dapat memiliki susunan sesi berbeda.
+          Pilih hari, lalu atur jam mulai, jumlah JP, dan waktu istirahat.
         </p>
       </div>
       <button
@@ -296,7 +296,7 @@ function tipeLabel(tipe: SlotTipe): string {
         <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800 space-y-3">
           <label for="hari-aktif" class="flex items-center gap-2 px-2 text-xs text-slate-600 dark:text-slate-300">
             <input v-if="currentHari" id="hari-aktif" v-model="currentHari.aktif" type="checkbox" class="accent-emerald-600" />
-            Hari ini aktif digunakan
+            Jadwalkan kegiatan pada hari ini
           </label>
           <div v-if="missingDays.length > 0" class="px-2">
             <span class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Tambah Hari</span>
@@ -343,9 +343,8 @@ function tipeLabel(tipe: SlotTipe): string {
         </div>
 
         <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-          <span><strong class="text-slate-700 dark:text-slate-200">KBM</strong> = sesi yang masuk ke jadwal</span>
-          <span><strong class="text-slate-700 dark:text-slate-200">Istirahat/Kegiatan</strong> = jeda yang tidak menerima alokasi mapel</span>
-          <span>Waktu selesai KBM mengikuti durasi JP yang dipilih.</span>
+          <span>Mata pelajaran hanya bisa diisi pada sesi <strong class="text-slate-700 dark:text-slate-200">KBM</strong>.</span>
+          <span>Jam selesai dihitung dari jumlah dan durasi JP.</span>
         </div>
 
         <div class="overflow-x-auto">
@@ -384,12 +383,12 @@ function tipeLabel(tipe: SlotTipe): string {
                   </div>
                 </td>
                 <td class="px-2 py-2">
-                  <label v-if="slot.tipe === 'kbm'" :for="`slot-jp-${index}`" class="sr-only">Aantal JP baris {{ index + 1 }}</label>
+                  <label v-if="slot.tipe === 'kbm'" :for="`slot-jp-${index}`" class="sr-only">Jumlah JP pada baris {{ index + 1 }}</label>
                   <select v-if="slot.tipe === 'kbm'" :id="`slot-jp-${index}`" v-model.number="slot.jumlahJp" class="w-full rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                     <option :value="1">1 JP</option>
                     <option :value="2">2 JP</option>
                   </select>
-                  <span v-else class="text-slate-400">—</span>
+                  <span v-else class="text-slate-400">-</span>
                 </td>
                 <td class="px-2 py-2">
                   <div class="flex items-center gap-1">
@@ -410,7 +409,7 @@ function tipeLabel(tipe: SlotTipe): string {
           <button type="button" @click="addBreak" class="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
             <Plus class="h-3.5 w-3.5" /> Tambah Istirahat
           </button>
-          <span v-if="isSaved" role="status" aria-live="polite" class="ml-2 flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400"><CheckCircle2 class="h-4 w-4" aria-hidden="true" /> Sesi berhasil disimpan</span>
+          <span v-if="isSaved" role="status" aria-live="polite" class="ml-2 flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400"><CheckCircle2 class="h-4 w-4" aria-hidden="true" /> Sesi diterapkan</span>
         </div>
       </section>
     </div>

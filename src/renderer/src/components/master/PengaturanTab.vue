@@ -3,7 +3,6 @@ import { ref, watch } from 'vue'
 import {
   School,
   Clock,
-  Sparkles,
   Check,
   Calendar,
   Upload,
@@ -157,18 +156,18 @@ async function handleOpenFile(): Promise<void> {
       if (res && res.data) {
         if (
           shouldConfirmProjectReplacement(store.proyek, store.filePath, store.dirty) &&
-          !(await uiStore.showConfirm('Buka berkas baru akan mengganti proyek yang sedang dibuka. Lanjutkan?', {
+          !(await uiStore.showConfirm('Buka jadwal lain? Perubahan yang belum disimpan akan hilang.', {
             title: 'Buka Berkas Proyek',
-            confirmLabel: 'Ya, Buka Berkas'
+            confirmLabel: 'Buka Berkas'
           }))
         ) {
           return
         }
         store.loadProjectData(res.data, res.filePath)
-        showFileMsg('✓ Berkas jadwal berhasil dimuat')
+        showFileMsg('Jadwal dibuka')
       }
     } else {
-      await uiStore.showAlert('Fitur buka berkas aktif pada mode aplikasi desktop', 'Mode Desktop', 'info')
+      await uiStore.showAlert('Gunakan aplikasi desktop untuk membuka berkas.', 'Buka Berkas', 'info')
     }
   } catch (err: any) {
     await uiStore.showAlert(`Gagal membuka berkas: ${err.message}`, 'Gagal Membuka Berkas', 'danger')
@@ -184,12 +183,12 @@ async function handleSaveFile(): Promise<void> {
           await window.api.saveProject(path, data)
           return path
         })
-        if (saved) showFileMsg(store.dirty ? 'Masih ada perubahan baru yang belum disimpan' : '✓ Seluruh perubahan berhasil disimpan')
+        if (saved) showFileMsg(store.dirty ? 'Ada perubahan baru. Simpan lagi.' : 'Jadwal tersimpan')
       } else {
         await handleSaveAsFile()
       }
     } else {
-      await uiStore.showAlert('Fitur simpan aktif pada mode desktop', 'Mode Desktop', 'info')
+      await uiStore.showAlert('Gunakan aplikasi desktop untuk menyimpan jadwal.', 'Simpan Jadwal', 'info')
     }
   } catch (err: any) {
     await uiStore.showAlert(`Gagal menyimpan berkas: ${err.message}`, 'Gagal Menyimpan Berkas', 'danger')
@@ -206,7 +205,7 @@ async function handleSaveAsFile(): Promise<void> {
       const defaultName = `${safeSchoolName}.jadwal`
       const savedPath = await store.saveSnapshot(data => window.api.saveFileDialog(defaultName, data))
       if (savedPath) {
-        showFileMsg('✓ Berkas berhasil disimpan ke: ' + savedPath)
+        showFileMsg(store.dirty ? 'Ada perubahan baru. Simpan lagi.' : 'Jadwal tersimpan di ' + savedPath)
       }
     }
   } catch (err: any) {
@@ -218,17 +217,17 @@ async function handleLoadDummyData(): Promise<void> {
   if (
     shouldConfirmProjectReplacement(store.proyek, store.filePath, store.dirty) &&
     !(await uiStore.showConfirm(
-      'Data demonstrasi akan mengganti proyek yang sedang dibuka. Perubahan dan data lama akan ditutup. Lanjutkan?',
+      'Buka contoh jadwal? Perubahan yang belum disimpan akan hilang.',
       {
-        title: 'Muat Data Demonstrasi',
-        confirmLabel: 'Ya, Muat Data Demo'
+        title: 'Contoh Jadwal',
+        confirmLabel: 'Buka Contoh'
       }
     ))
   ) {
     return
   }
   store.loadDummyProject()
-  showFileMsg('✓ Data demonstrasi berhasil dimuat')
+  showFileMsg('Contoh jadwal dibuka')
 }
 
 </script>
@@ -241,10 +240,10 @@ async function handleLoadDummyData(): Promise<void> {
     >
       <div>
         <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">
-          Pengaturan Lembaga & Format Kop Dokumen
+          Pengaturan Lembaga
         </h2>
         <p class="text-xs text-slate-500 dark:text-slate-400">
-          Atur logo, nama lembaga, alamat, tahun ajaran, dan pengesahan untuk hasil cetak PDF & Excel resmi.
+          Isi data lembaga dan penandatangan untuk jadwal PDF dan Excel.
         </p>
       </div>
 
@@ -252,7 +251,7 @@ async function handleLoadDummyData(): Promise<void> {
         @click="emit('open-wizard')"
         class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-200 transition-colors shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:shadow-md"
       >
-        <Sparkles class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+        <Calendar class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
         <span>Buka Panduan Penyiapan</span>
       </button>
     </div>
@@ -265,7 +264,7 @@ async function handleLoadDummyData(): Promise<void> {
         <div class="flex items-center space-x-2">
           <FolderOpen class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Penyimpanan & Manajemen Berkas Proyek (.jadwal)
+            Berkas Jadwal
           </h3>
         </div>
         <div class="flex items-center space-x-2">
@@ -277,7 +276,7 @@ async function handleLoadDummyData(): Promise<void> {
                 : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300'
             ]"
           >
-            {{ store.dirty ? '● Ada perubahan belum disimpan' : '✓ Semua perubahan tersimpan' }}
+            {{ store.dirty || !store.filePath ? 'Belum disimpan' : 'Tersimpan' }}
           </span>
         </div>
       </div>
@@ -286,16 +285,16 @@ async function handleLoadDummyData(): Promise<void> {
         <!-- Info Path Berkas -->
         <div class="flex-1 space-y-1">
           <div class="text-xs text-slate-500 dark:text-slate-400">
-            Lokasi Berkas Jadwal Aktif Saat Ini:
+            Lokasi berkas
           </div>
           <div
             class="text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 truncate"
-            :title="store.filePath || 'Belum disimpan ke berkas fisik'"
+            :title="store.filePath || 'Belum disimpan'"
           >
-            {{ store.filePath || 'Belum disimpan ke berkas fisik (proyek baru)' }}
+            {{ store.filePath || 'Pilih lokasi saat menyimpan jadwal.' }}
           </div>
           <p class="text-[11px] text-slate-400 dark:text-slate-500">
-            Berkas .jadwal tersimpan 100% offline di komputer Anda dan dapat disalin atau dipindahkan antar perangkat.
+            Untuk membuka jadwal di komputer lain, salin berkas .jadwal ke sana.
           </p>
         </div>
 
@@ -305,10 +304,10 @@ async function handleLoadDummyData(): Promise<void> {
           <button
             @click="handleOpenFile"
             class="flex items-center space-x-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 shadow-sm"
-            title="Buka atau impor berkas .jadwal dari penyimpanan komputer"
+            title="Buka berkas .jadwal"
           >
             <FolderOpen class="h-4 w-4 text-slate-500 dark:text-slate-400" />
-            <span>Buka / Impor Berkas</span>
+            <span>Buka Berkas</span>
           </button>
 
           <!-- Simpan -->
@@ -323,27 +322,27 @@ async function handleLoadDummyData(): Promise<void> {
             title="Simpan seluruh jadwal ke berkas aktif (Ctrl+S)"
           >
             <Save class="h-4 w-4" />
-            <span>{{ store.dirty ? 'Simpan Berkas Proyek' : 'Berkas Tersimpan' }}</span>
+            <span>Simpan Jadwal</span>
           </button>
 
           <!-- Simpan Salinan Baru -->
           <button
             @click="handleSaveAsFile"
             class="flex items-center space-x-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 shadow-sm"
-            title="Simpan salinan berkas jadwal ke lokasi/nama lain"
+            title="Simpan dengan nama atau lokasi lain dan lanjutkan di berkas baru"
           >
             <FileDown class="h-4 w-4 text-slate-500 dark:text-slate-400" />
-            <span>Simpan Salinan Baru</span>
+            <span>Simpan Sebagai</span>
           </button>
 
           <!-- Data demonstrasi -->
           <button
             @click="handleLoadDummyData"
             class="flex items-center space-x-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 hover:bg-amber-100 transition-colors dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50"
-            title="Muat data demonstrasi untuk melihat seluruh fitur aplikasi"
+            title="Buka contoh jadwal yang sudah diisi"
           >
-            <Sparkles class="h-4 w-4" />
-            <span>Data Demonstrasi</span>
+            <FileText class="h-4 w-4" />
+            <span>Buka Contoh Jadwal</span>
           </button>
         </div>
       </div>
@@ -362,10 +361,10 @@ async function handleLoadDummyData(): Promise<void> {
         <div class="flex items-center space-x-2">
           <Eye class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Pratinjau Kop Surat Resmi (Tampilan Atas Lembar Ekspor)
+            Pratinjau Kop Surat
           </h3>
         </div>
-        <span class="text-[11px] text-slate-400 italic">Akan digunakan pada lembar PDF & Excel</span>
+        <span class="text-[11px] text-slate-400 italic">Untuk PDF dan Excel</span>
       </div>
 
       <!-- Kertas Kop Surat -->
@@ -476,7 +475,7 @@ async function handleLoadDummyData(): Promise<void> {
             </div>
           </div>
           <p class="text-[11px] text-slate-400 mt-1">
-            Logo akan ditempatkan di sebelah kiri kop surat pada dokumen resmi.
+            Logo muncul di sebelah kiri kop surat.
           </p>
         </div>
 
@@ -499,7 +498,7 @@ async function handleLoadDummyData(): Promise<void> {
             id="setting-address"
             v-model="meta.alamat_sekolah"
             type="text"
-            placeholder="Contoh: Jl. Raya Batujajar No. 123, Kab. Bandung Barat - Telp. (022) 123456"
+            placeholder="Alamat, nomor telepon, dan email lembaga"
             class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
         </div>
@@ -513,7 +512,7 @@ async function handleLoadDummyData(): Promise<void> {
             id="setting-legal"
             v-model="meta.notaris"
             type="text"
-            placeholder="Contoh: YAYASAN PENDIDIKAN ISLAM - SK KEMENKUMHAM NO. AHU-00123.AH.01.04"
+            placeholder="Nama yayasan dan nomor SK atau akta"
             class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
         </div>
@@ -562,7 +561,7 @@ async function handleLoadDummyData(): Promise<void> {
           </div>
 
           <div>
-            <label for="setting-date" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kota & Titimangsa</label>
+            <label for="setting-date" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kota dan Tanggal</label>
             <input
               id="setting-date"
               v-model="meta.kota_tanggal"
@@ -616,10 +615,10 @@ async function handleLoadDummyData(): Promise<void> {
             class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-5 py-2.5 text-xs font-medium text-white hover:bg-emerald-500 transition-colors shadow-md shadow-emerald-900/20"
           >
             <Check class="h-3.5 w-3.5" />
-            <span>Simpan Pengaturan Dokumen</span>
+            <span>Terapkan Pengaturan</span>
           </button>
           <span v-if="isSaved" role="status" aria-live="polite" class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold animate-pulse">
-            ✓ Pengaturan berhasil disimpan ke berkas jadwal!
+            Pengaturan diterapkan. Tekan Ctrl+S untuk menyimpan jadwal.
           </span>
         </div>
       </div>
@@ -637,7 +636,7 @@ async function handleLoadDummyData(): Promise<void> {
           <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/60">
             <span class="text-slate-500 dark:text-slate-400">Pola Hari:</span>
             <div class="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
-              {{ store.proyek.struktur_waktu.pola_hari }} Hari Kerja
+              {{ store.proyek.struktur_waktu.pola_hari }} hari belajar
             </div>
           </div>
 

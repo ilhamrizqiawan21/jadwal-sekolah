@@ -216,10 +216,10 @@ function applyCodeToSelectedCell(kode: string): void {
         <AlertCircle v-else class="h-6 w-6 text-rose-500 dark:text-rose-400 shrink-0" />
         <div>
           <div class="text-xs font-bold uppercase tracking-wider">
-            {{ errorIssues.length === 0 ? 'Jadwal Bebas Bentrok' : 'Terdapat Masalah' }}
+            {{ errorIssues.length ? 'Periksa Jadwal' : 'Tidak Ada Bentrok' }}
           </div>
           <div class="text-[11px] opacity-80">
-            {{ errorIssues.length === 0 ? 'Semua alokasi guru dan jam valid.' : `${errorIssues.length} kesalahan harus diperbaiki.` }}
+            {{ errorIssues.length ? `${errorIssues.length} masalah perlu diperbaiki.` : warningIssues.length ? `Masih ada ${warningIssues.length} catatan di bawah.` : 'Belum ada masalah yang terdeteksi.' }}
           </div>
         </div>
       </div>
@@ -243,7 +243,7 @@ function applyCodeToSelectedCell(kode: string): void {
                 v-if="issue.sel && issue.sel.length > 0"
                 @click="jumpToIssue(issue)"
                 class="shrink-0 rounded bg-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800 hover:bg-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:hover:bg-rose-500/30 transition-colors"
-                title="Lompat ke posisi sel di kisi jadwal"
+                title="Tunjukkan sel di jadwal"
               >
                 Lompat
               </button>
@@ -268,7 +268,7 @@ function applyCodeToSelectedCell(kode: string): void {
       <div v-if="warningIssues.length > 0" class="space-y-2">
         <div class="flex items-center space-x-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
           <AlertTriangle class="h-3.5 w-3.5" />
-          <span>Alokasi Belum Lengkap ({{ warningIssues.length }})</span>
+          <span>Catatan Jadwal ({{ warningIssues.length }})</span>
         </div>
 
         <div class="space-y-1.5 max-h-72 overflow-y-auto">
@@ -304,7 +304,7 @@ function applyCodeToSelectedCell(kode: string): void {
           v-if="filteredPenugasan.length === 0"
           class="p-6 text-center text-xs text-slate-400 dark:text-slate-500"
         >
-          Tidak ada penugasan yang sesuai pencarian.
+          {{ store.proyek.master.penugasan.length ? 'Tidak ada hasil. Coba kode atau nama guru lain.' : 'Tambahkan penugasan di menu Beban Mengajar agar kode muncul di sini.' }}
         </div>
 
         <div

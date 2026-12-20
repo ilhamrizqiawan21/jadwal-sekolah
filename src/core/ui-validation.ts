@@ -9,7 +9,7 @@ export function validateRequiredField(value: string, label: string): string | nu
 }
 
 export function validateTeamTeaching(guruIds: string[]): string | null {
-  return guruIds.length >= 2 ? null : 'Team Teaching memerlukan minimal 2 guru.'
+  return guruIds.length >= 2 ? null : 'Pilih minimal dua guru untuk membentuk tim pengajar.'
 }
 
 export function canApplyCodeToCell(cell: SelectableCell | null): boolean {

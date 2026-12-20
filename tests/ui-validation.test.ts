@@ -9,8 +9,8 @@ describe('Validasi interaksi operator', () => {
   })
 
   it('mengharuskan minimal dua guru untuk Team Teaching', () => {
-    expect(validateTeamTeaching([])).toBe('Team Teaching memerlukan minimal 2 guru.')
-    expect(validateTeamTeaching(['g1'])).toBe('Team Teaching memerlukan minimal 2 guru.')
+    expect(validateTeamTeaching([])).toBe('Pilih minimal dua guru untuk membentuk tim pengajar.')
+    expect(validateTeamTeaching(['g1'])).toBe('Pilih minimal dua guru untuk membentuk tim pengajar.')
     expect(validateTeamTeaching(['g1', 'g2'])).toBeNull()
   })
 

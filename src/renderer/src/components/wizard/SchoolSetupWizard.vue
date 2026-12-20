@@ -9,7 +9,7 @@ import {
   ChevronLeft,
   X,
   Upload,
-  Sparkles
+  FileText
 } from 'lucide-vue-next'
 import { TingkatTingkat, SemesterTipe } from '@core/types'
 import { HARI_5, HARI_6, HARI_7, PresetWaktuOptions } from '@core/default-presets'
@@ -43,7 +43,7 @@ const profile = ref<WizardProfileData>({
   jenjang: 'SMP',
   semester: 'GANJIL',
   tahun_pelajaran: '2026/2027',
-  kota_tanggal: 'Kota Baru, 13 Juli 2026',
+  kota_tanggal: '',
   kepala_sekolah_nama: '',
   kepala_sekolah_nip: '',
   jabatan_pimpinan: 'Pimpinan Lembaga',
@@ -134,10 +134,10 @@ function nextStep(): void {
 
   if (currentStep.value === 3 && presetJenjang.value === 'LAINNYA') {
     if (customWaktu.value.durasiJP < 1 || customWaktu.value.durasiJP > 180) {
-      validationErrors.value.push('Durasi JP harus berada di antara 1 sampai 180 menit')
+      validationErrors.value.push('Isi durasi satu JP antara 1 dan 180 menit.')
     }
     if (customWaktu.value.blokPerHari < 1 || customWaktu.value.blokPerHari > 12) {
-      validationErrors.value.push('Jumlah blok per hari harus berada di antara 1 sampai 12')
+      validationErrors.value.push('Isi jumlah sesi antara 1 dan 12 per hari.')
     }
     if (validationErrors.value.length > 0) return
   }
@@ -158,10 +158,10 @@ async function finishWizard(): Promise<void> {
   if (
     shouldConfirmProjectReplacement(scheduleStore.proyek, scheduleStore.filePath, scheduleStore.dirty) &&
     !(await uiStore.showConfirm(
-      'Panduan penyiapan akan mengganti proyek yang sedang dibuka. Data jadwal lama tidak ikut dibawa. Lanjutkan?',
+      'Buat jadwal kosong? Perubahan pada jadwal saat ini yang belum disimpan akan hilang.',
       {
         title: 'Buat Proyek Baru',
-        confirmLabel: 'Ya, Buat Proyek'
+        confirmLabel: 'Buat Jadwal'
       }
     ))
   ) {
@@ -193,9 +193,9 @@ function closeModal(): void {
 async function loadDemoProject(): Promise<void> {
   if (
     shouldConfirmProjectReplacement(scheduleStore.proyek, scheduleStore.filePath, scheduleStore.dirty) &&
-    !(await uiStore.showConfirm('Data demonstrasi akan mengganti proyek yang sedang dibuka. Lanjutkan?', {
-      title: 'Muat Data Demonstrasi',
-      confirmLabel: 'Ya, Muat Data Demo'
+    !(await uiStore.showConfirm('Buka contoh jadwal? Perubahan yang belum disimpan akan hilang.', {
+      title: 'Contoh Jadwal',
+      confirmLabel: 'Buka Contoh'
     }))
   ) {
     return
@@ -232,10 +232,10 @@ const steps = [
           <div
             class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
           >
-            <Sparkles class="h-5 w-5" />
+            <Calendar class="h-5 w-5" />
           </div>
           <div>
-            <h2 id="setup-wizard-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Penyiapan Proyek Jadwal Baru</h2>
+            <h2 id="setup-wizard-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Buat Jadwal Baru</h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">Atur profil lembaga, pola hari, dan waktu belajar</p>
           </div>
         </div>
@@ -304,11 +304,11 @@ const steps = [
         <div v-if="currentStep === 1" class="space-y-4">
           <div class="grid grid-cols-2 gap-4">
             <div class="col-span-2">
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Lembaga / Institusi *</label>
+              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Lembaga *</label>
               <input
                 v-model="profile.nama_sekolah"
                 type="text"
-                placeholder="Contoh: SMP Negeri 1 Merdeka, PKBM Harapan, atau Pesantren ..."
+                placeholder="Nama sekolah atau lembaga"
                 class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
               />
             </div>
@@ -386,7 +386,7 @@ const steps = [
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kota & Titimangsa Dokumen</label>
+              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kota dan Tanggal</label>
               <input
                 v-model="profile.kota_tanggal"
                 type="text"
@@ -410,7 +410,7 @@ const steps = [
               <input
                 v-model="profile.kepala_sekolah_nip"
                 type="text"
-                placeholder="Opsional / jika ada"
+                placeholder="Jika ada"
                 class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -434,18 +434,18 @@ const steps = [
                 @change="(e) => handleImageUpload('kop_base64', e)"
                 class="text-xs text-slate-500 file:mr-2 file:rounded-md file:border-0 file:bg-slate-200 file:px-2.5 file:py-1 file:text-xs file:text-slate-700 hover:file:bg-slate-300 dark:text-slate-400 dark:file:bg-slate-800 dark:file:text-slate-200 dark:hover:file:bg-slate-700"
               />
-              <span v-if="profile.kop_base64" class="block text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">✓ Berkas logo terpilih</span>
+              <span v-if="profile.kop_base64" class="block text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">Gambar dipilih</span>
             </div>
 
             <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/60">
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Scan Tanda Tangan (Opsional)</label>
+              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Gambar Tanda Tangan (Opsional)</label>
               <input
                 type="file"
                 accept="image/*"
                 @change="(e) => handleImageUpload('ttd_base64', e)"
                 class="text-xs text-slate-500 file:mr-2 file:rounded-md file:border-0 file:bg-slate-200 file:px-2.5 file:py-1 file:text-xs file:text-slate-700 hover:file:bg-slate-300 dark:text-slate-400 dark:file:bg-slate-800 dark:file:text-slate-200 dark:hover:file:bg-slate-700"
               />
-              <span v-if="profile.ttd_base64" class="block text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">✓ Berkas tanda tangan terpilih</span>
+              <span v-if="profile.ttd_base64" class="block text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">Tanda tangan dipilih</span>
             </div>
           </div>
         </div>
@@ -453,7 +453,7 @@ const steps = [
         <!-- Step 2: Pola Hari Belajar -->
         <div v-if="currentStep === 2" class="space-y-4">
           <div class="text-sm text-slate-600 dark:text-slate-300 mb-2">
-            Pilih sistem hari belajar mingguan atau atur hari aktif & hari libur secara fleksibel (termasuk hari Minggu):
+            Hari apa saja kegiatan belajar berlangsung?
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -524,7 +524,7 @@ const steps = [
               ]"
             >
               <div class="flex items-center justify-between mb-2">
-                <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">Fleksibel / Kustom</span>
+                <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">Pilih Hari Sendiri</span>
                 <span
                   :class="[
                     'h-5 w-5 rounded-full border flex items-center justify-center text-xs',
@@ -537,7 +537,7 @@ const steps = [
                 </span>
               </div>
               <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Aktifkan hari Minggu atau atur hari libur sesuai kebijakan lembaga.
+                Pilih hari belajar satu per satu, termasuk Minggu.
               </p>
             </div>
           </div>
@@ -546,7 +546,7 @@ const steps = [
           <div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/60 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Hari Belajar Aktif ({{ selectedHariAktif.length }} hari aktif, {{ 7 - selectedHariAktif.length }} hari libur):
+                {{ selectedHariAktif.length }} hari belajar, {{ 7 - selectedHariAktif.length }} hari libur
               </span>
               <div class="flex flex-wrap gap-1.5">
                 <button
@@ -598,17 +598,17 @@ const steps = [
         <!-- Step 3: Struktur Jam & Preset Alokasi -->
         <div v-if="currentStep === 3" class="space-y-4">
           <div class="text-sm text-slate-600 dark:text-slate-300 mb-2">
-            Pilih preset alokasi waktu dan durasi JP standar:
+            Pilih durasi satu jam pelajaran (JP) dan jumlah sesi per hari.
           </div>
 
           <div class="grid grid-cols-2 gap-3.5">
             <div
               v-for="item in [
-                { id: 'SD', title: 'SD / MI', durasi: '35 Menit / JP', jam: '07:00 - 12:45', desc: 'Maks 7-8 JP per hari dengan 2x istirahat pendek' },
-                { id: 'SMP', title: 'SMP / MTs', durasi: '40 Menit / JP', jam: '07:00 - 14:15', desc: 'Maks 9 JP per hari dengan istirahat & istirahat siang' },
-                { id: 'SMA', title: 'SMA / MA', durasi: '45 Menit / JP', jam: '07:00 - 15:30', desc: 'Maks 10 JP per hari dengan istirahat dzuhur panjang' },
-                { id: 'SMK', title: 'SMK', durasi: '45 Menit / JP', jam: '07:00 - 16:00', desc: 'Maks 10-11 JP per hari disesuaikan blok praktikum bengkel' },
-                { id: 'LAINNYA', title: 'Kustom', durasi: 'Atur sendiri', jam: 'Sesuai kebutuhan', desc: 'Untuk lembaga, program, atau pola waktu yang tidak mengikuti preset standar' }
+                { id: 'SD', title: 'SD / MI', durasi: '35 menit per JP', jam: '3 sesi (6 JP)', desc: 'Jumat 2 sesi (4 JP)' },
+                { id: 'SMP', title: 'SMP / MTs', durasi: '40 menit per JP', jam: '4 sesi (8 JP)', desc: 'Jumat 3 sesi (6 JP)' },
+                { id: 'SMA', title: 'SMA / MA', durasi: '45 menit per JP', jam: '5 sesi (10 JP)', desc: 'Jumat 4 sesi (8 JP)' },
+                { id: 'SMK', title: 'SMK', durasi: '45 menit per JP', jam: '5 sesi (10 JP)', desc: 'Jumat 4 sesi (8 JP)' },
+                { id: 'LAINNYA', title: 'Atur Sendiri', durasi: 'Durasi pilihan', jam: 'Tentukan jumlah sesi', desc: 'Atur jam mulai dan waktu istirahat.' }
               ]"
               :key="item.id"
               @click="presetJenjang = item.id as TingkatTingkat"
@@ -625,7 +625,7 @@ const steps = [
                   {{ item.durasi }}
                 </span>
               </div>
-              <div class="text-[11px] font-mono text-slate-600 dark:text-slate-400 mb-1.5">Jam KBM: {{ item.jam }}</div>
+              <div class="text-[11px] font-mono text-slate-600 dark:text-slate-400 mb-1.5">{{ item.jam }}</div>
               <p class="text-xs text-slate-500 dark:text-slate-400">{{ item.desc }}</p>
             </div>
           </div>
@@ -635,7 +635,7 @@ const steps = [
               <input v-model.number="customWaktu.durasiJP" type="number" min="1" max="180" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
             </div>
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Blok KBM per hari</label>
+              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Sesi KBM per hari (2 JP per sesi)</label>
               <input v-model.number="customWaktu.blokPerHari" type="number" min="1" max="12" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
             </div>
             <div>
@@ -643,16 +643,16 @@ const steps = [
               <input v-model="customWaktu.jamMulai" type="time" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
             </div>
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Jeda setelah blok ke-</label>
+              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Istirahat setelah sesi keberapa?</label>
               <input v-model="customWaktu.jedaSetelahBlok" type="text" placeholder="2,4" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
             </div>
             <label class="col-span-2 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
               <input v-model="customWaktu.tambahkanTutupJumat" type="checkbox" class="rounded border-slate-300 text-emerald-600" />
-              Tambahkan slot penutup Jumat jika tidak bertumpuk
+              Tambahkan waktu salat Jumat jika tidak bertabrakan dengan jam belajar
             </label>
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400 italic mt-2">
-            * Catatan: Anda tetap dapat mengubah slot waktu, durasi, dan nama jam secara manual kapan saja di menu Sesi KBM.
+            Setelah jadwal dibuat, ubah jam mulai, durasi, atau nama sesi di menu Sesi KBM.
           </p>
         </div>
 
@@ -660,21 +660,21 @@ const steps = [
         <div v-if="currentStep === 4" class="space-y-4">
           <div class="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-3 dark:border-slate-800 dark:bg-slate-950/70">
             <h3 class="text-sm font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-2">
-              Ringkasan Konfigurasi Jadwal
+              Periksa Jadwal Baru
             </h3>
 
             <div class="grid grid-cols-2 gap-y-2 text-xs">
               <div class="text-slate-500 dark:text-slate-400">Nama Lembaga:</div>
               <div class="font-medium text-slate-900 dark:text-slate-100">{{ profile.nama_sekolah }}</div>
 
-              <div class="text-slate-500 dark:text-slate-400">Jenjang & Preset:</div>
-              <div class="font-medium text-slate-900 dark:text-slate-100">{{ profile.jenjang }} (Preset {{ presetJenjang }})</div>
+              <div class="text-slate-500 dark:text-slate-400">Jenjang dan jam belajar</div>
+              <div class="font-medium text-slate-900 dark:text-slate-100">{{ profile.jenjang }} ({{ presetJenjang === 'LAINNYA' ? 'jam pilihan sendiri' : 'jam belajar ' + presetJenjang }})</div>
 
               <div class="text-slate-500 dark:text-slate-400">Tahun Pelajaran:</div>
-              <div class="font-medium text-slate-900 dark:text-slate-100">{{ profile.tahun_pelajaran }} — Semester {{ profile.semester }}</div>
+              <div class="font-medium text-slate-900 dark:text-slate-100">{{ profile.tahun_pelajaran }}, semester {{ profile.semester }}</div>
 
               <div class="text-slate-500 dark:text-slate-400">Pola Hari:</div>
-              <div class="font-medium text-slate-900 dark:text-slate-100">{{ polaHari }} Hari Kerja</div>
+              <div class="font-medium text-slate-900 dark:text-slate-100">{{ polaHari }} hari belajar</div>
 
               <div class="text-slate-500 dark:text-slate-400">Penanggung Jawab:</div>
               <div class="font-medium text-slate-900 dark:text-slate-100">
@@ -682,14 +682,14 @@ const steps = [
                 <span v-if="profile.kepala_sekolah_nip" class="text-slate-500 dark:text-slate-400"> (NIP: {{ profile.kepala_sekolah_nip }})</span>
               </div>
 
-              <div class="text-slate-500 dark:text-slate-400">Titimangsa Cetak:</div>
+              <div class="text-slate-500 dark:text-slate-400">Kota dan tanggal</div>
               <div class="font-medium text-slate-900 dark:text-slate-100">{{ profile.kota_tanggal || '-' }}</div>
             </div>
           </div>
 
           <div class="rounded-xl border border-emerald-500/30 bg-emerald-50 p-4 text-xs text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/5 dark:text-emerald-300">
             <p>
-              Setelah mengonfirmasi, aplikasi akan membuat struktur kisi jadwal baru yang bersih dan siap untuk penginputan Master Guru, Kelas, dan Beban Mengajar.
+              Jadwal baru masih kosong. Tambahkan guru dan kelas, lalu isi Beban Mengajar.
             </p>
           </div>
         </div>
@@ -712,10 +712,10 @@ const steps = [
             type="button"
             @click="loadDemoProject"
             class="flex items-center space-x-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20 transition-colors"
-            title="Isi langsung dengan data demonstrasi lengkap (12 guru, 6 kelas, 12 mapel)"
+            title="Buka contoh jadwal yang sudah diisi"
           >
-            <Sparkles class="h-3.5 w-3.5" />
-            <span>Muat Data Demo</span>
+            <FileText class="h-3.5 w-3.5" />
+            <span>Buka Contoh Jadwal</span>
           </button>
         </div>
 
@@ -745,7 +745,7 @@ const steps = [
             class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400 transition-colors shadow-lg shadow-emerald-500/20"
           >
             <CheckCircle2 class="h-4 w-4" />
-            <span>Buat Proyek Jadwal</span>
+            <span>Buat Jadwal</span>
           </button>
         </div>
       </div>
