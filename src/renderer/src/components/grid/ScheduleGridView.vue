@@ -162,9 +162,13 @@ const penugasanDetailsByCode = computed(() => {
 })
 
 // Ambil detail token kode untuk ditampilkan di sel mode besar
-function getCellTokenDetails(raw: string): Array<{ kode: string; mapel: string; guru: string; guruKode: string }> {
-  if (!raw) return []
-  const tokens = raw.split(/[\s/|]+/).map((t) => t.trim().toUpperCase()).filter(Boolean)
+function getCellTokenDetails(hari: string, slotId: string, kelasId: string): Array<{ kode: string; mapel: string; guru: string; guruKode: string }> {
+  const cell = store.getCell(hari, slotId, kelasId)
+  const slot = store.proyek.struktur_waktu.hari[hari]?.slots.find(s => s.id === slotId)
+  const tokens = (slot?.jp.length === 1 ? cell.slice(0, 1) : cell)
+    .flat()
+    .map(kode => kode.trim().toUpperCase())
+    .filter(Boolean)
   return tokens.map((token) => {
     const detail = penugasanDetailsByCode.value.get(token)
     return {
@@ -176,8 +180,8 @@ function getCellTokenDetails(raw: string): Array<{ kode: string; mapel: string; 
   })
 }
 
-function getCellGuruCodes(raw: string): string {
-  return Array.from(new Set(getCellTokenDetails(raw).map((detail) => detail.guruKode).filter(Boolean))).join(' / ')
+function getCellGuruCodes(hari: string, slotId: string, kelasId: string): string {
+  return Array.from(new Set(getCellTokenDetails(hari, slotId, kelasId).map((detail) => detail.guruKode).filter(Boolean))).join(' / ')
 }
 
 // Fungsi ganti filter hari & otomatis sesuaikan sel aktif serta densitas
@@ -341,8 +345,7 @@ function getClashTooltip(hari: string, slotId: string, kelasId: string): string 
 }
 
 function getCellTooltip(hari: string, slotId: string, kelasId: string): string {
-  const raw = getCellRaw(hari, slotId, kelasId)
-  const guruCodes = getCellGuruCodes(raw)
+  const guruCodes = getCellGuruCodes(hari, slotId, kelasId)
   const clash = getClashTooltip(hari, slotId, kelasId)
   const lines: string[] = []
   if (guruCodes) lines.push(`Kode guru: ${guruCodes}`)
@@ -938,7 +941,7 @@ onUnmounted(() => {
                           {{ getCellRaw(hari.nama, slot.id, kelas.id) }}
                         </span>
                         <div
-                          v-for="(detail, dIdx) in getCellTokenDetails(getCellRaw(hari.nama, slot.id, kelas.id)).slice(0, 2)"
+                          v-for="(detail, dIdx) in getCellTokenDetails(hari.nama, slot.id, kelas.id).slice(0, 2)"
                           :key="`${detail.kode}-${dIdx}`"
                           class="truncate text-[10px] font-sans font-medium text-slate-500 dark:text-slate-400 max-w-[125px] px-0.5 mt-0.5"
                           :title="`${detail.mapel}${detail.guruKode ? ' · ' + detail.guruKode : ''}${detail.guru ? ' (' + detail.guru + ')' : ''}`"
@@ -960,10 +963,10 @@ onUnmounted(() => {
                         {{ getCellRaw(hari.nama, slot.id, kelas.id) }}
                       </span>
                       <span
-                        v-if="!isLargeView && getCellGuruCodes(getCellRaw(hari.nama, slot.id, kelas.id))"
+                        v-if="!isLargeView && getCellGuruCodes(hari.nama, slot.id, kelas.id)"
                         class="text-[8px] font-sans font-medium text-slate-500 dark:text-slate-400"
                       >
-                        {{ getCellGuruCodes(getCellRaw(hari.nama, slot.id, kelas.id)) }}
+                        {{ getCellGuruCodes(hari.nama, slot.id, kelas.id) }}
                       </span>
                     </template>
 

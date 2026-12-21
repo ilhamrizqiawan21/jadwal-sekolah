@@ -12,6 +12,7 @@ import {
   Trash2
 } from 'lucide-vue-next'
 import { useScheduleStore } from '../../stores/scheduleStore'
+import { useUiStore } from '../../stores/uiStore'
 import { SlotJam, SlotTipe, StrukturWaktu } from '@core/types'
 import { lengkapiHari, salinSesiKeHari, ubahStatusHari } from '@core/hari-kbm'
 import { buildSlotTiming, createSlotId, getDefaultSlotLabel, validateHariSlots } from '@core/session-config'
@@ -33,6 +34,7 @@ interface DraftHari {
 }
 
 const store = useScheduleStore()
+const uiStore = useUiStore()
 const durasiJpMenit = ref(store.proyek.struktur_waktu.durasi_jp_menit || 40)
 const selectedHari = ref(Object.keys(store.proyek.struktur_waktu.hari)[0] || 'Senin')
 const drafts = ref<Record<string, DraftHari>>({})
@@ -146,12 +148,26 @@ function selectHari(hariName: string): void {
   isCopyOpen.value = false
 }
 
-function saveSessions(): void {
+async function saveSessions(): Promise<void> {
   normalizeDraftIds()
   const struktur = buildStruktur()
   const issues = Object.values(struktur.hari).flatMap((hari) => validateHariSlots(hari))
   if (issues.length > 0) return
-  store.updateStrukturWaktu(struktur)
+  const dampak = store.hitungDampakStrukturWaktu(struktur)
+  const rincian = Object.entries(dampak).map(([hari, jumlah]) => `${hari}: ${jumlah} JP terisi`)
+  if (rincian.length > 0) {
+    const sebelum = JSON.stringify([store.proyek.jadwal, store.proyek.struktur_waktu, struktur])
+    const lanjut = await uiStore.showConfirm(
+      `Perubahan sesi akan menghapus isi jadwal: ${rincian.join(', ')}. Lanjutkan?`,
+      { title: 'Isi jadwal akan dihapus', confirmLabel: 'Terapkan dan hapus' }
+    )
+    if (!lanjut) return
+    if (sebelum !== JSON.stringify([store.proyek.jadwal, store.proyek.struktur_waktu, buildStruktur()])) {
+      await uiStore.showAlert('Jadwal berubah. Periksa ulang sebelum menyimpan sesi.', 'Simpan Sesi', 'info')
+      return
+    }
+  }
+  if (!store.updateStrukturWaktu(struktur, rincian.length > 0)) return
   isSaved.value = true
   setTimeout(() => {
     isSaved.value = false
