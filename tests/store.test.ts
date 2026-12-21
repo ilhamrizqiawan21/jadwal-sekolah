@@ -1,3 +1,4 @@
+import { salinSesiKeHari } from '../src/core/hari-kbm'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useScheduleStore } from '../src/renderer/src/stores/scheduleStore'
@@ -211,8 +212,30 @@ describe('Pinia Stores (scheduleStore & uiStore)', () => {
     struktur.hari.Senin.slots = struktur.hari.Senin.slots.map((slot: { id: string; tipe: string }) =>
       slot.id === 'B1' ? { ...slot, tipe: 'jeda', jp: [], label: 'ISTIRAHAT' } : slot
     )
-    store.updateStrukturWaktu(struktur)
+    expect(store.hitungDampakStrukturWaktu(struktur)).toEqual({ Senin: 2 })
+    expect(store.updateStrukturWaktu(struktur)).toBe(false)
+    expect(store.getCell('Senin', 'B1', 'c1')).toEqual([['MAT-1'], ['MAT-1']])
+    expect(store.updateStrukturWaktu(struktur, true)).toBe(true)
 
     expect(store.getCell('Senin', 'B1', 'c1')).toEqual([[], []])
   })
+  it('melaporkan JP terisi yang hilang saat menyalin sesi 1 JP ke hari yang sudah berisi jadwal', () => {
+    const store = useScheduleStore()
+    store.initProjectFromPreset('SMP', 5)
+    store.addKelas({ id: 'c1', nama: 'VII A', urutan: 1 })
+    store.setCell('Selasa', 'B1', 'c1', [['MAT'], ['IPA']])
+    store.setCell('Selasa', 'B2', 'c1', [['IPS'], []])
+    const struktur = JSON.parse(JSON.stringify(store.proyek.struktur_waktu))
+    struktur.hari.Senin.slots = [{ id: 'B1', tipe: 'kbm', jp: [1], waktu: ['07.00-07.40'] }]
+    struktur.hari = salinSesiKeHari(struktur.hari, 'Senin', ['Selasa'])
+
+    expect(store.hitungDampakStrukturWaktu(struktur)).toEqual({ Selasa: 2 })
+    expect(store.updateStrukturWaktu(struktur)).toBe(false)
+    expect(store.getCell('Selasa', 'B1', 'c1')).toEqual([['MAT'], ['IPA']])
+    expect(store.getCell('Selasa', 'B2', 'c1')).toEqual([['IPS'], []])
+    expect(store.updateStrukturWaktu(struktur, true)).toBe(true)
+    expect(store.getCell('Selasa', 'B1', 'c1')).toEqual([['MAT'], []])
+    expect(store.getCell('Selasa', 'B2', 'c1')).toEqual([[], []])
+  })
+
 })

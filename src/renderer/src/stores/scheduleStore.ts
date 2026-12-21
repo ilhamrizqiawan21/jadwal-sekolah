@@ -227,7 +227,25 @@ export const useScheduleStore = defineStore('schedule', () => {
     runCheck()
   }
 
-  function updateStrukturWaktu(sw: StrukturWaktu): void {
+  function hitungDampakStrukturWaktu(sw: StrukturWaktu): Record<string, number> {
+    const dampak: Record<string, number> = {}
+    for (const [hari, jadwalHari] of Object.entries(proyek.value.jadwal)) {
+      const slots = new Map((sw.hari[hari]?.slots ?? []).map(slot => [slot.id, slot]))
+      let jumlah = 0
+      for (const [slotId, row] of Object.entries(jadwalHari)) {
+        const slot = slots.get(slotId)
+        const dipertahankan = slot?.tipe === 'kbm' ? (slot.jp.length > 1 ? 2 : 1) : 0
+        for (const cell of Object.values(row)) {
+          if (cell) jumlah += cell.slice(dipertahankan).filter(jp => jp.length > 0).length
+        }
+      }
+      if (jumlah > 0) dampak[hari] = jumlah
+    }
+    return dampak
+  }
+
+  function updateStrukturWaktu(sw: StrukturWaktu, izinkanHapus = false): boolean {
+    if (!izinkanHapus && Object.keys(hitungDampakStrukturWaktu(sw)).length) return false
     recordHistory()
     proyek.value.struktur_waktu = sw
 
@@ -252,6 +270,7 @@ export const useScheduleStore = defineStore('schedule', () => {
     }
 
     runCheck()
+    return true
   }
 
   function updateJumlahJpPerSesi(jpPerSesi: 1 | 2): { droppedJp: number } {
@@ -528,6 +547,7 @@ export const useScheduleStore = defineStore('schedule', () => {
     getCell,
     previewInput,
     updateMetadata,
+    hitungDampakStrukturWaktu,
     updateStrukturWaktu,
     updateJumlahJpPerSesi,
     addKelas,
