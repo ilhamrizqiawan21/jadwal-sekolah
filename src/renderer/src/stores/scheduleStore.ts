@@ -17,7 +17,7 @@ import {
 import { periksa, preview } from '../../../core/checker'
 import { penugasanMapel, simpanMapel, withMapelMaster } from '../../../core/mapel'
 import { getPresetStrukturWaktu } from '../../../core/default-presets'
-import { createDummyProject } from '../../../core/dummy-data'
+import { createDummyProject, DUMMY_MAPEL_JP_DEFAULT } from '../../../core/dummy-data'
 import { DEFAULT_PROJECT_NAME } from '../../../core/app-meta'
 
 const MAX_HISTORY = 50
@@ -151,7 +151,14 @@ export const useScheduleStore = defineStore('schedule', () => {
 
   function loadDummyProject(): void {
     recordHistory()
-    proyek.value = withMapelMaster(createDummyProject())
+    const loaded = withMapelMaster(createDummyProject())
+    if (loaded.master.mapel) {
+      loaded.master.mapel = loaded.master.mapel.map((m) => ({
+        ...m,
+        jp_per_minggu: m.jp_per_minggu ?? DUMMY_MAPEL_JP_DEFAULT[m.kode.toUpperCase()]
+      }))
+    }
+    proyek.value = loaded
     filePath.value = null
     dirty.value = false
     runCheck()
@@ -201,6 +208,50 @@ export const useScheduleStore = defineStore('schedule', () => {
 
   function clearCell(hari: string, slotId: string, kelasId: string): void {
     setCell(hari, slotId, kelasId, [[], []])
+  }
+
+  function swapCells(
+    source: { hari: string; slotId: string; kelasId: string },
+    target: { hari: string; slotId: string; kelasId: string }
+  ): void {
+    if (
+      source.hari === target.hari &&
+      source.slotId === target.slotId &&
+      source.kelasId === target.kelasId
+    ) {
+      return
+    }
+    recordHistory()
+
+    const sourceContent: CellContent = JSON.parse(
+      JSON.stringify(getCell(source.hari, source.slotId, source.kelasId))
+    )
+    const targetContent: CellContent = JSON.parse(
+      JSON.stringify(getCell(target.hari, target.slotId, target.kelasId))
+    )
+
+    const writeWithoutHistory = (
+      coord: { hari: string; slotId: string; kelasId: string },
+      content: CellContent
+    ): void => {
+      if (!proyek.value.jadwal[coord.hari]) proyek.value.jadwal[coord.hari] = {}
+      if (!proyek.value.jadwal[coord.hari][coord.slotId]) {
+        proyek.value.jadwal[coord.hari][coord.slotId] = {}
+      }
+      const slot = proyek.value.struktur_waktu.hari[coord.hari]?.slots.find(
+        (s) => s.id === coord.slotId
+      )
+      const normalized: CellContent = slot?.jp.length === 1 ? [content[0] || [], []] : content
+      if (normalized.some((jp) => jp.length > 0)) {
+        proyek.value.jadwal[coord.hari][coord.slotId][coord.kelasId] = normalized
+      } else {
+        delete proyek.value.jadwal[coord.hari][coord.slotId][coord.kelasId]
+      }
+    }
+
+    writeWithoutHistory(source, targetContent)
+    writeWithoutHistory(target, sourceContent)
+    runCheck()
   }
 
   function getCell(
@@ -306,6 +357,16 @@ export const useScheduleStore = defineStore('schedule', () => {
     runCheck()
   }
 
+  function importKelasBatch(items: Kelas[]): void {
+    if (items.length === 0) return
+    recordHistory()
+    proyek.value.master.kelas.push(...items)
+    proyek.value.master.kelas.forEach((k, idx) => {
+      k.urutan = idx + 1
+    })
+    runCheck()
+  }
+
   function updateKelas(kelas: Kelas): void {
     recordHistory()
     const idx = proyek.value.master.kelas.findIndex((k) => k.id === kelas.id)
@@ -351,6 +412,13 @@ export const useScheduleStore = defineStore('schedule', () => {
   function addGuru(guru: Guru): void {
     recordHistory()
     proyek.value.master.guru.push(guru)
+    runCheck()
+  }
+
+  function importGuruBatch(items: Guru[]): void {
+    if (items.length === 0) return
+    recordHistory()
+    proyek.value.master.guru.push(...items)
     runCheck()
   }
 
@@ -525,16 +593,19 @@ export const useScheduleStore = defineStore('schedule', () => {
     pasteCell,
     setCell,
     clearCell,
+    swapCells,
     getCell,
     previewInput,
     updateMetadata,
     updateStrukturWaktu,
     updateJumlahJpPerSesi,
     addKelas,
+    importKelasBatch,
     updateKelas,
     deleteKelas,
     reorderKelas,
     addGuru,
+    importGuruBatch,
     updateGuru,
     deleteGuru,
     addPenugasan,

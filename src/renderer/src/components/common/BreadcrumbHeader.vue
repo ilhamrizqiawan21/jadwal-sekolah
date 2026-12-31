@@ -18,7 +18,8 @@ import {
   X,
   RefreshCw,
   FolderOpen,
-  FilePlus2
+  FilePlus2,
+  Search
 } from 'lucide-vue-next'
 import { useScheduleStore } from '../../stores/scheduleStore'
 import { useUiStore, ActiveTab } from '../../stores/uiStore'
@@ -106,43 +107,44 @@ function openIssues(): void {
   <header
     class="flex h-11 shrink-0 items-center justify-between border-b border-slate-200 bg-white/95 px-4 text-xs backdrop-blur-sm transition-colors dark:border-slate-800 dark:bg-slate-950/90 z-10"
   >
-    <!-- Sisi Kiri: Breadcrumb Navigasi Hierarkis dengan Motion Fade -->
-    <nav class="flex items-center space-x-1.5 overflow-hidden text-slate-500 dark:text-slate-400">
+    <!-- Sisi Kiri: Breadcrumb Navigasi Hierarkis -->
+    <nav class="flex min-w-0 items-center space-x-1.5 overflow-hidden text-slate-600 dark:text-slate-400" aria-label="Breadcrumb">
       <!-- Root: Nama Aplikasi / Lembaga -->
       <button
+        type="button"
         @click="uiStore.setActiveTab('jadwal')"
-        class="flex items-center space-x-1.5 rounded-md px-1.5 py-1 font-medium hover:bg-slate-100 hover:text-slate-900 transition-colors dark:hover:bg-slate-900 dark:hover:text-slate-200"
+        class="flex min-w-0 shrink items-center space-x-1.5 rounded-md px-1.5 py-1 font-medium hover:bg-slate-100 hover:text-slate-900 transition-colors dark:hover:bg-slate-900 dark:hover:text-slate-200"
         title="Kembali ke Kisi Jadwal"
       >
-        <Home class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-        <span class="font-semibold text-slate-800 dark:text-slate-200 max-w-[130px] sm:max-w-[180px] truncate">
+        <Home class="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+        <span class="font-semibold text-slate-800 dark:text-slate-200 max-w-[110px] sm:max-w-[170px] truncate">
           {{ store.proyek.meta.nama_sekolah || 'Jadwal Pendidikan' }}
         </span>
       </button>
 
-      <ChevronRight class="h-3.5 w-3.5 text-slate-400 dark:text-slate-600 shrink-0" />
+      <ChevronRight class="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
 
       <!-- Kategori Menu -->
-      <span class="text-slate-400 dark:text-slate-500 hidden sm:inline text-[11px] font-medium">
+      <span class="text-slate-600 dark:text-slate-400 hidden md:inline shrink-0 text-[11px] font-medium">
         {{ currentConfig.kategori }}
       </span>
 
-      <ChevronRight class="h-3.5 w-3.5 text-slate-400 dark:text-slate-600 shrink-0 hidden sm:inline" />
+      <ChevronRight class="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 shrink-0 hidden md:inline" aria-hidden="true" />
 
-      <!-- Halaman Menu Aktif dengan Animasi Transisi Halus -->
+      <!-- Halaman Menu Aktif -->
       <Transition name="breadcrumb-shift" mode="out-in">
         <div
           :key="uiStore.activeTab"
-          class="flex items-center space-x-1.5 rounded-md bg-slate-100/80 px-2 py-0.5 text-slate-900 font-semibold dark:bg-slate-800/80 dark:text-emerald-300"
+          class="flex min-w-0 shrink-0 items-center space-x-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-slate-900 font-semibold dark:bg-slate-800/90 dark:text-emerald-300"
         >
-          <component :is="currentConfig.icon" class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+          <component :is="currentConfig.icon" class="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
           <span class="truncate">{{ currentConfig.label }}</span>
         </div>
       </Transition>
     </nav>
 
     <!-- Sisi Kanan: Breadcrumb Notifikasi & Status Indikator Terintegrasi -->
-    <div class="flex items-center space-x-2 shrink-0">
+    <div class="flex items-center space-x-1.5 shrink-0 ml-2">
       <!-- 1. Notifikasi Pesan Aksi Sementara (Flash Toast Notification) -->
       <Transition name="notif-pop">
         <div
@@ -152,37 +154,52 @@ function openIssues(): void {
           aria-atomic="true"
           class="flex items-center space-x-1.5 rounded-lg border border-emerald-500/30 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 shadow-sm dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-300"
         >
-          <Info class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 animate-pulse" />
-          <span class="max-w-[240px] truncate">{{ notificationMessage }}</span>
+          <Info class="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+          <span class="max-w-[220px] truncate">{{ notificationMessage }}</span>
           <button
             type="button"
             @click="emit('clear-notification')"
-            class="ml-1 rounded p-0.5 text-emerald-600 hover:bg-emerald-200/60 dark:text-emerald-400 dark:hover:bg-emerald-900"
+            class="ml-1 rounded p-0.5 text-emerald-700 hover:bg-emerald-200/60 dark:text-emerald-400 dark:hover:bg-emerald-900"
             title="Tutup Notifikasi"
             aria-label="Tutup notifikasi"
           >
-            <X class="h-3 w-3" />
+            <X class="h-3 w-3" aria-hidden="true" />
           </button>
         </div>
       </Transition>
+
+      <!-- 1b. Pencarian Cepat (Ctrl+K) -->
+      <button
+        type="button"
+        @click="uiStore.setCommandPaletteOpen(true)"
+        class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
+        title="Cari cepat guru, hari, atau menu (Ctrl+K)"
+        aria-label="Buka pencarian cepat (Ctrl+K)"
+      >
+        <Search class="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+        <span class="hidden lg:inline">Cari</span>
+        <kbd class="hidden lg:inline rounded bg-slate-200/80 px-1 py-0.2 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">Ctrl+K</kbd>
+      </button>
 
       <!-- 2. Aksi Proyek Utama -->
       <button
         type="button"
         @click="emit('open-file')"
-        class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+        class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
         title="Buka berkas .jadwal"
+        aria-label="Buka berkas proyek"
       >
-        <FolderOpen class="h-3.5 w-3.5 text-slate-400" />
+        <FolderOpen class="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
         <span class="hidden xl:inline">Buka</span>
       </button>
       <button
         type="button"
         @click="emit('new-project')"
-        class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+        class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
         title="Buat proyek jadwal baru"
+        aria-label="Buat proyek jadwal baru"
       >
-        <FilePlus2 class="h-3.5 w-3.5 text-slate-400" />
+        <FilePlus2 class="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
         <span class="hidden xl:inline">Baru</span>
       </button>
 
@@ -190,10 +207,11 @@ function openIssues(): void {
       <button
         type="button"
         @click="emit('refresh')"
-        class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+        class="flex items-center space-x-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
         title="Muat ulang tampilan aplikasi tanpa menutup jendela (Ctrl+R)"
+        aria-label="Muat ulang tampilan aplikasi"
       >
-        <RefreshCw class="h-3.5 w-3.5 text-slate-400" />
+        <RefreshCw class="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
         <span class="hidden xl:inline">Muat Ulang</span>
       </button>
 
@@ -202,16 +220,16 @@ function openIssues(): void {
         type="button"
         @click="openIssues"
         :class="[
-          'flex items-center space-x-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors',
+          'flex items-center space-x-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors tabular-nums',
           errorCount > 0
             ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/50'
-            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800'
+            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800'
         ]"
         :title="errorCount > 0 ? `Lihat ${errorCount} masalah jadwal` : 'Lihat hasil pemeriksaan jadwal'"
         :aria-label="errorCount > 0 ? `Lihat ${errorCount} masalah jadwal` : 'Lihat hasil pemeriksaan jadwal'"
       >
-        <AlertTriangle v-if="errorCount > 0" class="h-3.5 w-3.5 text-rose-500" />
-        <CheckCircle2 v-else class="h-3.5 w-3.5 text-emerald-500" />
+        <AlertTriangle v-if="errorCount > 0" class="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+        <CheckCircle2 v-else class="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
         <span class="hidden md:inline font-mono">
           {{ errorCount > 0 ? `${errorCount} Masalah` : 'Tanpa Bentrok' }}
         </span>
@@ -225,7 +243,7 @@ function openIssues(): void {
           'flex items-center space-x-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors shadow-xs',
           store.dirty
             ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900/60 font-semibold'
-            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800'
+            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800'
         ]"
         title="Simpan jadwal (Ctrl+S)"
         aria-label="Simpan jadwal"
@@ -234,7 +252,7 @@ function openIssues(): void {
           v-if="store.dirty"
           class="h-2 w-2 rounded-full bg-amber-500"
         />
-        <Save class="h-3.5 w-3.5" :class="store.dirty ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'" />
+        <Save class="h-3.5 w-3.5" :class="store.dirty ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'" aria-hidden="true" />
         <span class="hidden sm:inline">
           {{ store.dirty || !store.filePath ? 'Simpan' : 'Tersimpan' }}
         </span>
@@ -242,10 +260,10 @@ function openIssues(): void {
 
       <!-- 6. Nama Berkas Jadwal (Compact Pill) -->
       <div
-        class="hidden lg:flex items-center space-x-1.5 rounded-lg bg-slate-100 px-2 py-1 text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-400 border border-slate-200/80 dark:border-slate-800 max-w-[160px] truncate"
+        class="hidden 2xl:flex items-center space-x-1.5 rounded-lg bg-slate-100 px-2 py-1 text-[11px] text-slate-700 dark:bg-slate-900 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800 max-w-[160px] truncate"
         :title="store.filePath || 'Belum disimpan'"
       >
-        <FileText class="h-3 w-3 text-slate-400 shrink-0" />
+        <FileText class="h-3 w-3 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
         <span class="truncate font-mono">{{ fileName }}</span>
       </div>
     </div>
@@ -270,7 +288,7 @@ function openIssues(): void {
 /* Motion Transisi Pop-in Notifikasi */
 .notif-pop-enter-active,
 .notif-pop-leave-active {
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .notif-pop-enter-from,
 .notif-pop-leave-to {

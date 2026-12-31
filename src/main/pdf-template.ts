@@ -1,6 +1,9 @@
 import { ProyekData } from '../core/types'
 import { formatExportPart, getExportGuruCodes } from '../core/export-labels'
 import { APP_NAME } from '../core/app-meta'
+import { getGuruCode } from '../core/guru-codes'
+import { getClassWeeklySchedule, getTeacherWeeklySchedule } from '../core/schedule-insights'
+import { getSlotOperatorLabel } from '../core/session-config'
 
 /**
  * Menghasilkan markup HTML dokumen resmi siap cetak ke PDF dengan kop surat,
@@ -526,4 +529,229 @@ function formatSlotWaktu(waktuList: string[]): string {
     waktuList[waktuList.length - 1].split('-')[1]?.trim() ||
     waktuList[waktuList.length - 1].split('-')[0].trim()
   return `${first} - ${last}`
+}
+
+function renderSharedKop(data: ProyekData): string {
+  const hasCustomLogo = Boolean(data.meta.logo_base64)
+  const safeLogoUrl = hasCustomLogo ? sanitizeImageDataUrl(data.meta.logo_base64 || '') : null
+  const isBannerKop = !hasCustomLogo && Boolean(data.meta.kop_base64)
+  const safeKopBannerUrl = isBannerKop ? sanitizeImageDataUrl(data.meta.kop_base64 || '') : null
+
+  if (safeKopBannerUrl) {
+    return `<div style="text-align:center;padding-bottom:6px;margin-bottom:8px;border-bottom:2px solid #0f172a;"><img src="${safeKopBannerUrl}" style="max-height:80px;max-width:100%;object-fit:contain;" alt="Kop Surat" /></div>`
+  }
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;">
+      ${safeLogoUrl ? `<div style="width:68px;height:68px;display:flex;align-items:center;justify-content:center;margin-right:14px;"><img src="${safeLogoUrl}" style="max-width:68px;max-height:68px;object-fit:contain;" alt="Logo" /></div>` : ''}
+      <div style="flex:1;text-align:center;">
+        ${data.meta.notaris ? `<div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#334155;">${escapeHtml(data.meta.notaris)}</div>` : ''}
+        <div style="font-size:17px;font-weight:700;font-family:Georgia,serif;text-transform:uppercase;letter-spacing:1px;color:#0f172a;">${escapeHtml((data.meta.nama_sekolah || 'LEMBAGA PENDIDIKAN').toUpperCase())}</div>
+        ${data.meta.alamat_sekolah ? `<div style="font-size:10px;color:#475569;margin-top:2px;">${escapeHtml(data.meta.alamat_sekolah)}</div>` : ''}
+      </div>
+      ${safeLogoUrl ? `<div style="width:68px;margin-left:14px;"></div>` : ''}
+    </div>
+    <div style="border-top:2.5px solid #0f172a;border-bottom:1px solid #0f172a;height:3px;margin:4px 0 12px 0;"></div>
+  `
+}
+
+function renderSharedTtd(data: ProyekData): string {
+  const safeTtdUrl = sanitizeImageDataUrl(data.meta.ttd_base64 || '')
+  const rawNip = data.meta.pejabat_ttd?.nip || ''
+  const nipFormatted = !rawNip || rawNip === '-' ? '-' : rawNip.startsWith('NIP') ? rawNip : `NIP. ${rawNip}`
+  return `
+    <div style="margin-top:18px;display:flex;justify-content:flex-end;">
+      <div style="width:230px;text-align:center;font-size:11px;line-height:1.4;">
+        <div>${escapeHtml(data.meta.kota_tanggal || 'Tanggal: ....................')}</div>
+        <div style="font-weight:600;margin-bottom:4px;">${escapeHtml(data.meta.pejabat_ttd?.jabatan || 'Pimpinan Lembaga')},</div>
+        <div style="height:48px;display:flex;align-items:center;justify-content:center;">
+          ${safeTtdUrl ? `<img src="${safeTtdUrl}" style="max-height:46px;max-width:130px;object-fit:contain;" alt="Tanda Tangan" />` : ''}
+        </div>
+        <div style="font-weight:700;text-decoration:underline;">${escapeHtml(data.meta.pejabat_ttd?.nama || '........................................')}</div>
+        <div style="font-size:10px;color:#334155;">${escapeHtml(nipFormatted)}</div>
+      </div>
+    </div>
+  `
+}
+
+function getUniqueKbmRows(data: ProyekData): Array<{ id: string; label: string; waktu: string }> {
+  const seen = new Map<string, { id: string; label: string; waktu: string }>()
+  for (const hari of Object.values(data.struktur_waktu.hari)) {
+    if (!hari.aktif) continue
+    let ordinal = 0
+    for (const slot of hari.slots) {
+      if (slot.tipe !== 'kbm') continue
+      ordinal++
+      if (!seen.has(slot.id)) {
+        seen.set(slot.id, {
+          id: slot.id,
+          label: getSlotOperatorLabel(slot, ordinal),
+          waktu: formatSlotWaktu(slot.waktu)
+        })
+      }
+    }
+  }
+  return Array.from(seen.values())
+}
+
+/**
+ * Menghasilkan HTML siap cetak PDF Jadwal Per Kelas (1 halaman per kelas, siap tempel pintu kelas).
+ */
+export function generatePerKelasPrintHtml(data: ProyekData, kelasId?: string): string {
+  const targets = kelasId
+    ? data.master.kelas.filter((k) => k.id === kelasId)
+    : data.master.kelas
+  const activeHari = Object.entries(data.struktur_waktu.hari).filter(([, h]) => h.aktif)
+  const kbmRows = getUniqueKbmRows(data)
+  const kop = renderSharedKop(data)
+  const ttd = renderSharedTtd(data)
+
+  const pages = targets
+    .map((kelas, idx) => {
+      const summary = getClassWeeklySchedule(data, kelas.id)
+      const rowsHtml = kbmRows
+        .map((row) => {
+          const cols = activeHari
+            .map(([hariName, hariData]) => {
+              const hasSlot = hariData.slots.some((s) => s.id === row.id && s.tipe === 'kbm')
+              if (!hasSlot) return `<td style="background:#f8fafc;color:#94a3b8;text-align:center;">-</td>`
+              const cell = summary.slots[hariName]?.[row.id]
+              if (!cell) return `<td style="color:#94a3b8;text-align:center;">Kosong</td>`
+              if (cell.isSplit) {
+                return `<td>
+                  <div style="font-weight:700;font-size:10px;">1: ${escapeHtml(cell.primaryMapel || cell.primaryCode)}</div>
+                  <div style="font-size:9px;color:#475569;margin-bottom:2px;">${escapeHtml(cell.primaryGuru || cell.primaryGuruCodes)}</div>
+                  <div style="border-top:1px dashed #cbd5e1;padding-top:2px;font-weight:700;font-size:10px;">2: ${escapeHtml(cell.secondaryMapel || cell.secondaryCode || '-')}</div>
+                  <div style="font-size:9px;color:#475569;">${escapeHtml(cell.secondaryGuru || cell.secondaryGuruCodes || '')}</div>
+                </td>`
+              }
+              return `<td>
+                <div style="font-weight:700;font-size:10.5px;color:#0f172a;">${escapeHtml(cell.primaryMapel || cell.primaryCode)}</div>
+                <div style="font-size:9px;color:#475569;margin-top:2px;">${escapeHtml(cell.primaryGuru || cell.primaryGuruCodes)}</div>
+              </td>`
+            })
+            .join('')
+          return `<tr>
+            <td style="background:#f8fafc;font-weight:700;text-align:center;white-space:nowrap;">
+              <div>${escapeHtml(row.label)}</div>
+              <div style="font-size:9px;font-weight:500;color:#475569;font-family:monospace;">${escapeHtml(row.waktu)}</div>
+            </td>
+            ${cols}
+          </tr>`
+        })
+        .join('')
+
+      return `
+        <div class="sheet-page" style="${idx > 0 ? 'page-break-before:always;' : ''}">
+          ${kop}
+          <div style="text-align:center;margin-bottom:10px;">
+            <div style="font-size:14px;font-weight:800;letter-spacing:0.6px;color:#0f172a;">JADWAL PELAJARAN KELAS ${escapeHtml(kelas.nama)}</div>
+            <div style="font-size:11px;color:#334155;margin-top:2px;">
+              SEMESTER ${escapeHtml(data.meta.semester)} · TAHUN PELAJARAN ${escapeHtml(data.meta.tahun_pelajaran || '-')} · Wali Kelas: <strong>${escapeHtml(summary.waliNama)}</strong>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:105px;">Sesi / Waktu</th>
+                ${activeHari.map(([h]) => `<th>${escapeHtml(h.toUpperCase())}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          ${ttd}
+        </div>
+      `
+    })
+    .join('')
+
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>Jadwal Per Kelas - ${escapeHtml(APP_NAME)}</title>
+    <style>
+      @page { size: A4 landscape; margin: 10mm; }
+      body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      th, td { border: 1px solid #475569; padding: 6px 7px; vertical-align: top; }
+      th { background: #115e59; color: #fff; font-size: 10.5px; text-align: center; }
+    </style>
+  </head><body>${pages}</body></html>`
+}
+
+/**
+ * Menghasilkan HTML siap cetak PDF Jadwal Mengajar Per Guru (1 halaman per guru).
+ */
+export function generatePerGuruPrintHtml(data: ProyekData, guruId?: string): string {
+  const targets = guruId
+    ? data.master.guru.filter((g) => g.id === guruId)
+    : data.master.guru
+  const activeHari = Object.entries(data.struktur_waktu.hari).filter(([, h]) => h.aktif)
+  const kbmRows = getUniqueKbmRows(data)
+  const kop = renderSharedKop(data)
+  const ttd = renderSharedTtd(data)
+
+  const pages = targets
+    .map((guru, idx) => {
+      const summary = getTeacherWeeklySchedule(data, guru.id)
+      const rowsHtml = kbmRows
+        .map((row) => {
+          const cols = activeHari
+            .map(([hariName, hariData]) => {
+              const hasSlot = hariData.slots.some((s) => s.id === row.id && s.tipe === 'kbm')
+              if (!hasSlot) return `<td style="background:#f8fafc;color:#94a3b8;text-align:center;">-</td>`
+              const entries = summary.slots[hariName]?.[row.id]
+              if (entries && entries.length > 0) {
+                return `<td>${entries
+                  .map(
+                    (e) =>
+                      `<div style="font-weight:700;font-size:10.5px;color:#0f172a;">${escapeHtml(e.kelasNama)} <span style="font-family:monospace;font-size:9.5px;color:#115e59;">(${escapeHtml(e.kode)})</span></div><div style="font-size:9.5px;color:#475569;">${escapeHtml(e.mapel)}</div>`
+                  )
+                  .join('<div style="border-top:1px dashed #cbd5e1;margin:3px 0;"></div>')}</td>`
+              }
+              if (summary.unavailableSlots[hariName]?.includes(row.id)) {
+                return `<td style="background:#fff1f2;color:#be123c;text-align:center;font-weight:600;font-size:10px;">Berhalangan</td>`
+              }
+              return `<td style="color:#94a3b8;text-align:center;font-size:10px;">Kosong</td>`
+            })
+            .join('')
+          return `<tr>
+            <td style="background:#f8fafc;font-weight:700;text-align:center;white-space:nowrap;">
+              <div>${escapeHtml(row.label)}</div>
+              <div style="font-size:9px;font-weight:500;color:#475569;font-family:monospace;">${escapeHtml(row.waktu)}</div>
+            </td>
+            ${cols}
+          </tr>`
+        })
+        .join('')
+
+      return `
+        <div class="sheet-page" style="${idx > 0 ? 'page-break-before:always;' : ''}">
+          ${kop}
+          <div style="text-align:center;margin-bottom:10px;">
+            <div style="font-size:14px;font-weight:800;letter-spacing:0.6px;color:#0f172a;">JADWAL MENGAJAR GURU</div>
+            <div style="font-size:11px;color:#334155;margin-top:2px;">
+              <strong>${escapeHtml(guru.nama)}</strong> (${escapeHtml(getGuruCode(guru))})${guru.nip_nuptk ? ` · NIP. ${escapeHtml(guru.nip_nuptk)}` : ''} · Total Beban: <strong>${summary.totalScheduledJp} / ${summary.totalTargetJp} JP</strong>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:105px;">Sesi / Waktu</th>
+                ${activeHari.map(([h]) => `<th>${escapeHtml(h.toUpperCase())}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          ${ttd}
+        </div>
+      `
+    })
+    .join('')
+
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>Jadwal Per Guru - ${escapeHtml(APP_NAME)}</title>
+    <style>
+      @page { size: A4 landscape; margin: 10mm; }
+      body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      th, td { border: 1px solid #475569; padding: 6px 7px; vertical-align: top; }
+      th { background: #115e59; color: #fff; font-size: 10.5px; text-align: center; }
+    </style>
+  </head><body>${pages}</body></html>`
 }

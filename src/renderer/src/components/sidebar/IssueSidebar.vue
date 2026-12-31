@@ -19,6 +19,7 @@ import { Masalah, Penugasan } from '@core/types'
 import { parseCellJP } from '@core/cell-parser'
 import { canApplyCodeToCell } from '@core/ui-validation'
 import { getSlotOperatorLabel } from '@core/session-config'
+import { getPenugasanGuruIds, matchesPenugasanSearch } from '@core/schedule-insights'
 
 const store = useScheduleStore()
 const uiStore = useUiStore()
@@ -34,25 +35,47 @@ const warningIssues = computed(() => {
   return store.hasilPemeriksaan.masalah.filter((m) => m.tingkat === 'warn' || m.tingkat === 'info')
 })
 
-// Daftar penugasan dengan filter pencarian
-const filteredPenugasan = computed(() => {
-  const q = searchQuery.value.toLowerCase().trim()
-  const list = store.proyek.master.penugasan
-  if (!q) return list
-
-  return list.filter((p) => {
-    const mapelMatch = p.mapel.toLowerCase().includes(q)
-    const kodeMatch = p.kode.toLowerCase().includes(q)
-    const guru = store.proyek.master.guru.find((g) => g.id === p.guru_id)
-    const guruMatch = guru ? guru.nama.toLowerCase().includes(q) : false
-    return mapelMatch || kodeMatch || guruMatch
-  })
+const kelasNameById = computed(() => {
+  return new Map(store.proyek.master.kelas.map((k) => [k.id, k.nama]))
 })
 
-function getGuruName(guruId: string | null | undefined): string {
-  if (!guruId) return 'Belum ditentukan'
-  const g = store.proyek.master.guru.find((guru) => guru.id === guruId)
-  return g ? g.nama : guruId
+const hasClasses = computed(() => store.proyek.master.kelas.length > 0)
+
+function getKelasName(kelasId: string): string {
+  return kelasNameById.value.get(kelasId) || kelasId.replace(/^kelas:/, '')
+}
+
+// Daftar penugasan dengan filter pencarian (termasuk seluruh anggota tim pengajar)
+const filteredPenugasan = computed(() => {
+  const q = searchQuery.value.trim()
+  const list = store.proyek.master.penugasan
+  if (!q) return list
+  return list.filter((p) => matchesPenugasanSearch(p, store.proyek.master.guru, q))
+})
+
+function getGuruDisplayNames(p: Penugasan): string {
+  const guruIds = getPenugasanGuruIds(p)
+  if (guruIds.length === 0) return 'Belum ditentukan'
+  return guruIds
+    .map((id) => store.proyek.master.guru.find((guru) => guru.id === id)?.nama || id)
+    .join(' & ')
+}
+
+function isAssignmentHighlighted(p: Penugasan): boolean {
+  if (!uiStore.highlightedGuruId) return false
+  return getPenugasanGuruIds(p).includes(uiStore.highlightedGuruId)
+}
+
+function getActiveKelasRemaining(p: Penugasan): { target: number; sisa: number; kelasNama: string } | null {
+  const kelasId = uiStore.selectedCell?.kelasId
+  if (!kelasId) return null
+  const target = p.beban[kelasId] || 0
+  const terpasang = store.terpasang[`${p.kode.toUpperCase()}:${kelasId}`] || 0
+  return {
+    target,
+    sisa: target - terpasang,
+    kelasNama: getKelasName(kelasId)
+  }
 }
 
 function getTotalBeban(p: Penugasan): number {
@@ -96,7 +119,8 @@ function jumpToIssue(issue: Masalah): void {
     kelasId: target[2]
   })
 
-  // Pastikan tab aktif adalah jadwal
+  // Pastikan tab aktif adalah jadwal & mode matriks
+  uiStore.setGridViewMode('matrix')
   uiStore.setActiveTab('jadwal')
 
   // Scroll sel ke tengah layar
@@ -202,24 +226,41 @@ function applyCodeToSelectedCell(kode: string): void {
     >
       <!-- Ringkasan Status Jadwal -->
       <div
+        v-if="!hasClasses"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        class="flex items-center space-x-3 rounded-xl border border-slate-300 bg-slate-50 p-3.5 text-slate-800 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200"
+      >
+        <Info class="h-5 w-5 text-slate-600 dark:text-slate-400 shrink-0" aria-hidden="true" />
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider">Siapkan Data Master</div>
+          <div class="text-[11px] text-slate-600 dark:text-slate-400">
+            Tambahkan kelas, guru, dan beban mengajar untuk memulai pemeriksaan jadwal.
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-else
         role="status"
         aria-live="polite"
         aria-atomic="true"
         :class="[
           'flex items-center space-x-3 rounded-xl border p-3.5',
           errorIssues.length === 0
-            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
-            : 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300'
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+            : 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300'
         ]"
       >
-        <CheckCircle2 v-if="errorIssues.length === 0" class="h-6 w-6 text-emerald-500 dark:text-emerald-400 shrink-0" />
-        <AlertCircle v-else class="h-6 w-6 text-rose-500 dark:text-rose-400 shrink-0" />
+        <CheckCircle2 v-if="errorIssues.length === 0" class="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+        <AlertCircle v-else class="h-6 w-6 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
         <div>
           <div class="text-xs font-bold uppercase tracking-wider">
             {{ errorIssues.length ? 'Periksa Jadwal' : 'Tidak Ada Bentrok' }}
           </div>
-          <div class="text-[11px] opacity-80">
-            {{ errorIssues.length ? `${errorIssues.length} masalah perlu diperbaiki.` : warningIssues.length ? `Masih ada ${warningIssues.length} catatan di bawah.` : 'Belum ada masalah yang terdeteksi.' }}
+          <div class="text-[11px] opacity-90">
+            {{ errorIssues.length ? `${errorIssues.length} masalah perlu diperbaiki.` : warningIssues.length ? `Masih ada ${warningIssues.length} catatan di bawah.` : 'Semua sel jadwal bersih dari bentrok.' }}
           </div>
         </div>
       </div>
@@ -250,14 +291,14 @@ function applyCodeToSelectedCell(kode: string): void {
             </div>
             <div
               v-if="issue.sel && issue.sel.length > 0"
-              class="mt-1 flex flex-wrap gap-1 text-[10px] text-slate-500 dark:text-slate-400 font-mono"
+              class="mt-1.5 flex flex-wrap gap-1 text-[10px] text-slate-700 dark:text-slate-300 font-mono"
             >
               <span
                 v-for="(s, sIdx) in issue.sel"
                 :key="sIdx"
-                class="rounded bg-white dark:bg-slate-950 px-1 py-0.2 border border-slate-200 dark:border-transparent"
+                class="rounded bg-white dark:bg-slate-950 px-1.5 py-0.5 border border-slate-200 dark:border-slate-700"
               >
-                {{ s[0] }} {{ getSlotOperatorName(s[0], s[1]) }} ({{ s[2].replace('kelas:', '') }})
+                {{ s[0] }} {{ getSlotOperatorName(s[0], s[1]) }} ({{ getKelasName(s[2]) }})
               </span>
             </div>
           </div>
@@ -310,51 +351,87 @@ function applyCodeToSelectedCell(kode: string): void {
         <div
           v-for="p in filteredPenugasan"
           :key="p.id"
+          @dblclick="applyCodeToSelectedCell(p.kode)"
           :class="[
-            'group rounded-xl border p-3 transition-all',
-            uiStore.highlightedGuruId === p.guru_id
+            'group rounded-xl border p-3 transition-colors',
+            isAssignmentHighlighted(p)
               ? 'border-amber-400 bg-amber-50 dark:border-amber-400/60 dark:bg-amber-500/10'
               : 'border-slate-200 bg-slate-50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-slate-700'
           ]"
+          :style="p.warna_sel || p.warna ? { borderLeftWidth: '3px', borderLeftColor: p.warna_sel || p.warna } : undefined"
+          title="Klik dua kali untuk mengisi kode ini ke sel terpilih"
         >
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="rounded bg-emerald-100 text-emerald-700 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30 px-2 py-0.5 font-mono text-xs font-bold">
-              Kode: {{ p.kode }}
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="rounded bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30 px-2 py-0.5 font-mono text-xs font-bold">
+              {{ p.kode }}
             </span>
-            <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            <span
+              :class="[
+                'rounded px-1.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums',
+                getTerpasangCount(p) > getTotalBeban(p)
+                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                  : getTerpasangCount(p) < getTotalBeban(p)
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                  : 'text-emerald-800 dark:text-emerald-400'
+              ]"
+            >
               {{ getTerpasangCount(p) }} / {{ getTotalBeban(p) }} JP
             </span>
           </div>
 
-          <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+          <div class="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
             {{ p.mapel }}
           </div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mb-2">
-            {{ getGuruName(p.guru_id) }}
+          <div class="text-[11px] text-slate-600 dark:text-slate-300 truncate mb-1.5" :title="getGuruDisplayNames(p)">
+            {{ getGuruDisplayNames(p) }}
+          </div>
+
+          <!-- Info Sisa JP khusus kelas sel yang sedang terpilih -->
+          <div
+            v-if="getActiveKelasRemaining(p)?.target"
+            class="mb-2 text-[10px] font-medium tabular-nums"
+            :class="
+              (getActiveKelasRemaining(p)?.sisa || 0) > 0
+                ? 'text-emerald-800 dark:text-emerald-400'
+                : (getActiveKelasRemaining(p)?.sisa || 0) < 0
+                ? 'text-rose-700 dark:text-rose-400'
+                : 'text-slate-600 dark:text-slate-400'
+            "
+          >
+            Di {{ getActiveKelasRemaining(p)?.kelasNama }}:
+            {{
+              (getActiveKelasRemaining(p)?.sisa || 0) > 0
+                ? `sisa ${getActiveKelasRemaining(p)?.sisa} JP`
+                : (getActiveKelasRemaining(p)?.sisa || 0) < 0
+                ? `lebih ${Math.abs(getActiveKelasRemaining(p)?.sisa || 0)} JP`
+                : 'sudah lengkap'
+            }}
           </div>
 
           <!-- Aksi Cepat Kode -->
           <div class="flex items-center justify-between border-t border-slate-200 dark:border-slate-800/80 pt-2 text-[10px]">
             <button
+              type="button"
               @click="toggleHighlightGuru(p.guru_id)"
               :class="[
                 'flex items-center space-x-1 rounded px-2 py-1 transition-colors',
-                uiStore.highlightedGuruId === p.guru_id
-                  ? 'bg-amber-200 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300 font-semibold'
-                  : 'text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                isAssignmentHighlighted(p)
+                  ? 'bg-amber-200 text-amber-950 dark:bg-amber-500/20 dark:text-amber-300 font-semibold'
+                  : 'text-slate-700 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
               ]"
             >
-              <Eye class="h-3 w-3" />
-              <span>{{ uiStore.highlightedGuruId === p.guru_id ? 'Lepas Sorot' : 'Sorot Guru' }}</span>
+              <Eye class="h-3 w-3" aria-hidden="true" />
+              <span>{{ isAssignmentHighlighted(p) ? 'Lepas Sorot' : 'Sorot Guru' }}</span>
             </button>
 
             <button
+              type="button"
               @click="applyCodeToSelectedCell(p.kode)"
               :disabled="!canApplyCodeToCell(uiStore.selectedCell)"
-              class="flex items-center space-x-1 rounded bg-emerald-600 px-2 py-1 text-white hover:bg-emerald-500 transition-colors shadow-sm disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-700 dark:disabled:text-slate-500"
+              class="flex items-center space-x-1 rounded bg-emerald-700 px-2.5 py-1 text-white hover:bg-emerald-600 transition-colors shadow-xs disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
               :title="canApplyCodeToCell(uiStore.selectedCell) ? 'Isi kode ini ke sel yang sedang aktif di kisi jadwal' : 'Pilih sel jadwal terlebih dahulu'"
             >
-              <PlusCircle class="h-3 w-3" />
+              <PlusCircle class="h-3 w-3" aria-hidden="true" />
               <span>{{ canApplyCodeToCell(uiStore.selectedCell) ? 'Isi ke Sel' : 'Pilih Sel Dulu' }}</span>
             </button>
           </div>

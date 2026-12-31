@@ -9,21 +9,25 @@ import {
   Calendar,
   AlertCircle,
   Clock,
-  Sparkles,
-  Search
+  Search,
+  UserCheck,
+  Upload
 } from 'lucide-vue-next'
 import { Guru } from '@core/types'
 import { getGuruCode } from '@core/guru-codes'
 import { validateRequiredField } from '@core/ui-validation'
 import { getSlotOperatorLabel } from '@core/session-config'
+import { getContrastTextColor, getTeacherWeeklySchedule } from '@core/schedule-insights'
 import { useScheduleStore } from '../../stores/scheduleStore'
 import { useUiStore } from '../../stores/uiStore'
+import TabularImportModal from './TabularImportModal.vue'
 
 const store = useScheduleStore()
 const uiStore = useUiStore()
 
 const selectedGuruId = ref<string | null>(store.proyek.master.guru[0]?.id || null)
 const isEditing = ref<boolean>(false)
+const isImportOpen = ref<boolean>(false)
 const guruSearch = ref('')
 
 watch(
@@ -56,6 +60,11 @@ const formGuru = ref<{
 // Guru terpilih saat ini
 const activeGuru = computed(() => {
   return store.proyek.master.guru.find((g) => g.id === selectedGuruId.value) || null
+})
+
+const activeGuruSummary = computed(() => {
+  if (!activeGuru.value) return null
+  return getTeacherWeeklySchedule(store.proyek, activeGuru.value.id)
 })
 
 const filteredGurus = computed(() => {
@@ -109,10 +118,9 @@ function openAddGuruModal(): void {
     nip: '',
     kode_prefiks: '',
     jabatan: 'Guru Mata Pelajaran',
-    warna: '#10b981'
+    warna: '#047857'
   }
   isEditing.value = true
-  selectedGuruId.value = null
 }
 
 function editGuru(guru: Guru): void {
@@ -252,14 +260,25 @@ function clearDayUnavailable(hari: string): void {
           <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Daftar Guru</h2>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">Total {{ store.proyek.master.guru.length }} guru terdaftar</p>
         </div>
-        <button
-          type="button"
-          @click="openAddGuruModal"
-          class="flex items-center space-x-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 transition-colors shadow-md shadow-emerald-900/30"
-        >
-          <UserPlus class="h-3.5 w-3.5" />
-          <span>Tambah</span>
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            @click="isImportOpen = true"
+            class="flex items-center space-x-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
+            title="Impor banyak guru sekaligus dari CSV atau tempel dari Excel"
+          >
+            <Upload class="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Impor</span>
+          </button>
+          <button
+            type="button"
+            @click="openAddGuruModal"
+            class="flex items-center space-x-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-xs"
+          >
+            <UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Tambah</span>
+          </button>
+        </div>
       </div>
 
       <!-- List Guru -->
@@ -277,7 +296,7 @@ function clearDayUnavailable(hari: string): void {
             class="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 pl-8 pr-3 text-xs text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
         </div>
-        <p id="guru-search-hint" class="mt-1 px-1 text-[10px] text-slate-400">
+        <p id="guru-search-hint" class="mt-1 px-1 text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
           {{ filteredGurus.length }} dari {{ store.proyek.master.guru.length }} guru tampil
         </p>
       </div>
@@ -308,8 +327,11 @@ function clearDayUnavailable(hari: string): void {
         >
           <div class="flex items-center space-x-2.5 overflow-hidden">
             <span
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-slate-950"
-              :style="{ backgroundColor: guru.warna_badge || '#10b981' }"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
+              :style="{
+                backgroundColor: guru.warna_badge || '#047857',
+                color: getContrastTextColor(guru.warna_badge || '#047857')
+              }"
             >
               {{ guru.nama.charAt(0) }}
             </span>
@@ -379,10 +401,19 @@ function clearDayUnavailable(hari: string): void {
         <div v-if="activeGuru" class="flex items-center space-x-2">
           <button
             type="button"
-            @click="editGuru(activeGuru)"
-            class="flex items-center space-x-1 rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+            @click="uiStore.openTeacherSchedule(activeGuru.id)"
+            class="flex items-center space-x-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 transition-colors"
+            title="Lihat jadwal mengajar mingguan guru ini"
           >
-            <Edit2 class="h-3.5 w-3.5" />
+            <UserCheck class="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Lihat Jadwal</span>
+          </button>
+          <button
+            type="button"
+            @click="editGuru(activeGuru)"
+            class="flex items-center space-x-1 rounded-lg border border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+          >
+            <Edit2 class="h-3.5 w-3.5" aria-hidden="true" />
             <span>Edit Profil</span>
           </button>
         </div>
@@ -390,6 +421,34 @@ function clearDayUnavailable(hari: string): void {
 
       <!-- Body: Tampilan Matriks Ketersediaan Guru (Availability Matrix) -->
       <div v-if="activeGuru" class="flex-1 overflow-y-auto p-6">
+        <!-- Ringkasan Beban Guru -->
+        <div
+          v-if="activeGuruSummary"
+          class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/60"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold text-slate-700 dark:text-slate-300">Beban Mengajar:</span>
+            <span
+              :class="[
+                'rounded-md px-2 py-0.5 font-mono font-bold tabular-nums',
+                activeGuruSummary.totalScheduledJp > activeGuruSummary.totalTargetJp
+                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
+                  : activeGuruSummary.totalScheduledJp < activeGuruSummary.totalTargetJp
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                  : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+              ]"
+            >
+              {{ activeGuruSummary.totalScheduledJp }} / {{ activeGuruSummary.totalTargetJp }} JP
+            </span>
+          </div>
+          <div class="truncate text-[11px] text-slate-600 dark:text-slate-400">
+            {{
+              activeGuruSummary.assignments.length > 0
+                ? activeGuruSummary.assignments.map((a) => `${a.mapel} (${a.kode})`).join(' · ')
+                : 'Belum memiliki penugasan mapel.'
+            }}
+          </div>
+        </div>
         <div class="mb-4 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <div class="flex items-center space-x-4">
             <div class="flex items-center space-x-1.5">
@@ -589,13 +648,15 @@ function clearDayUnavailable(hari: string): void {
           <button
             type="button"
             @click="saveGuru"
-            class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors shadow-sm"
+            class="flex items-center space-x-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-sm"
           >
-            <Check class="h-3.5 w-3.5" />
+            <Check class="h-3.5 w-3.5" aria-hidden="true" />
             <span>Simpan Guru</span>
           </button>
         </div>
       </div>
     </div>
+
+    <TabularImportModal v-model="isImportOpen" mode="guru" />
   </div>
 </template>

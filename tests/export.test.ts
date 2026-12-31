@@ -3,7 +3,11 @@ import ExcelJS from 'exceljs'
 import { ProyekData } from '../src/core/types'
 import { getPresetStrukturWaktu } from '../src/core/default-presets'
 import { buildExcelWorkbook } from '../src/main/excel-exporter'
-import { generateSchedulePrintHtml } from '../src/main/pdf-template'
+import {
+  generatePerGuruPrintHtml,
+  generatePerKelasPrintHtml,
+  generateSchedulePrintHtml
+} from '../src/main/pdf-template'
 
 function generateExtremeProject(polaHari: 5 | 6, jumlahKelas: number): ProyekData {
   const jenjang = polaHari === 5 ? 'SMP' : 'SMA'
@@ -273,6 +277,22 @@ describe('Ekspor Excel Kasus Ekstrem & Kop Surat (Fase 7 Enhancement)', () => {
     expect(html).toContain('cell-kbm-split')
     expect(html).toContain('<span class="split-col split-left">1 (G02)</span>')
     expect(html).toContain('<span class="split-col split-right"></span>')
+  })
+
+  it('menghasilkan HTML cetak jadwal per kelas (tempel pintu kelas) dan per guru', () => {
+    const data = generateExtremeProject(5, 3)
+    const htmlPerKelas = generatePerKelasPrintHtml(data, 'kelas:1')
+    expect(htmlPerKelas).toContain('JADWAL PELAJARAN KELAS')
+    expect(htmlPerKelas).toContain('Rombel-1')
+    expect(htmlPerKelas).toContain(data.meta.nama_sekolah.toUpperCase())
+
+    const htmlAllKelas = generatePerKelasPrintHtml(data)
+    expect(htmlAllKelas).toContain('Rombel-1')
+    expect(htmlAllKelas).toContain('Rombel-3')
+
+    const htmlPerGuru = generatePerGuruPrintHtml(data, 'guru:2')
+    expect(htmlPerGuru).toContain('JADWAL MENGAJAR GURU')
+    expect(htmlPerGuru).toContain('Guru Pengampu 2, M.Pd.')
   })
 })
 

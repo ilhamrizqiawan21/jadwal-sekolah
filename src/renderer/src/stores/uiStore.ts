@@ -5,6 +5,7 @@ export type ThemeMode = 'dark' | 'light'
 export type ActiveTab = 'jadwal' | 'mapel' | 'beban' | 'guru' | 'kelas' | 'sesi' | 'pengaturan'
 export type SidebarTab = 'issues' | 'codes'
 export type AutoSaveStatus = 'clean' | 'dirty' | 'saving' | 'error'
+export type GridViewMode = 'matrix' | 'teacher'
 
 export interface SelectedCell {
   hari: string
@@ -52,6 +53,10 @@ export const useUiStore = defineStore('ui', () => {
   const isRightSidebarOpen = ref<boolean>(true)
   const selectedHariFilter = ref<string>('all')
   const gridDensity = ref<'compact' | 'large'>('compact')
+  const gridViewMode = ref<GridViewMode>('matrix')
+  const selectedTeacherViewId = ref<string | null>(null)
+  const showCellColors = ref<boolean>(true)
+  const isCommandPaletteOpen = ref<boolean>(false)
   const dialog = ref<AppDialogState>({
     isOpen: false,
     mode: 'alert',
@@ -137,6 +142,28 @@ export const useUiStore = defineStore('ui', () => {
     gridDensity.value = gridDensity.value === 'compact' ? 'large' : 'compact'
   }
 
+  function setGridViewMode(mode: GridViewMode): void {
+    gridViewMode.value = mode
+  }
+
+  function openTeacherSchedule(guruId: string): void {
+    selectedTeacherViewId.value = guruId
+    gridViewMode.value = 'teacher'
+    activeTab.value = 'jadwal'
+  }
+
+  function toggleCellColors(): void {
+    showCellColors.value = !showCellColors.value
+  }
+
+  function setCommandPaletteOpen(open: boolean): void {
+    isCommandPaletteOpen.value = open
+  }
+
+  function toggleCommandPalette(): void {
+    isCommandPaletteOpen.value = !isCommandPaletteOpen.value
+  }
+
   function setTheme(mode: ThemeMode): void {
     theme.value = mode
     if (typeof localStorage !== 'undefined') {
@@ -200,6 +227,10 @@ export const useUiStore = defineStore('ui', () => {
     isRightSidebarOpen,
     selectedHariFilter,
     gridDensity,
+    gridViewMode,
+    selectedTeacherViewId,
+    showCellColors,
+    isCommandPaletteOpen,
     dialog,
     setTheme,
     initTheme,
@@ -218,6 +249,11 @@ export const useUiStore = defineStore('ui', () => {
     setSelectedHariFilter,
     setGridDensity,
     toggleGridDensity,
+    setGridViewMode,
+    openTeacherSchedule,
+    toggleCellColors,
+    setCommandPaletteOpen,
+    toggleCommandPalette,
     showAlert,
     showConfirm,
     resolveDialog

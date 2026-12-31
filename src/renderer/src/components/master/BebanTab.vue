@@ -7,13 +7,16 @@ import {
   Check,
   AlertTriangle,
   BookOpen,
-  Users
+  Users,
+  Search,
+  X
 } from 'lucide-vue-next'
 import { Penugasan } from '@core/types'
 import { getGuruCode } from '@core/guru-codes'
 import { getTerpasangTotal as countTerpasangTotal } from '@core/load-calculator'
 import { samaNamaMapel, saranKode, validateKode } from '@core/mapel'
 import { validateRequiredField, validateTeamTeaching } from '@core/ui-validation'
+import { matchesPenugasanSearch } from '@core/schedule-insights'
 import { useScheduleStore } from '../../stores/scheduleStore'
 import { useUiStore } from '../../stores/uiStore'
 
@@ -21,6 +24,8 @@ const store = useScheduleStore()
 const uiStore = useUiStore()
 
 const isEditing = ref<boolean>(false)
+const searchQuery = ref<string>('')
+const statusFilter = ref<'all' | 'under' | 'done' | 'over'>('all')
 const formPenugasan = ref<{
   id: string
   guru_id: string
@@ -82,6 +87,18 @@ function getTerpasangTotal(penugasan: Penugasan): number {
   )
 }
 
+const filteredPenugasan = computed(() => {
+  return store.proyek.master.penugasan.filter((a) => {
+    if (!matchesPenugasanSearch(a, guruList.value, searchQuery.value)) return false
+    if (statusFilter.value === 'all') return true
+    const target = getTotalBeban(a)
+    const placed = getTerpasangTotal(a)
+    if (statusFilter.value === 'done') return placed === target
+    if (statusFilter.value === 'under') return placed < target
+    return placed > target
+  })
+})
+
 function openAddModal(): void {
   const initialBeban: Record<string, number> = {}
   kelasList.value.forEach((k) => {
@@ -131,7 +148,7 @@ function editPenugasan(a: Penugasan): void {
     kode: a.kode,
     mapel: a.mapel,
     kategori: a.kategori || 'Wajib',
-    warna: a.warna || '#3b82f6',
+    warna: a.warna_sel || a.warna || '#2563eb',
     beban: initialBeban
   }
   isEditing.value = true
@@ -182,6 +199,7 @@ async function savePenugasan(tambahLagi = false): Promise<void> {
     mapel: formPenugasan.value.mapel.trim(),
     kategori: formPenugasan.value.kategori,
     warna: formPenugasan.value.warna,
+    warna_sel: formPenugasan.value.warna,
     beban: cleanBeban
   }
 
@@ -250,27 +268,77 @@ function getGuruDisplay(a: Penugasan): string {
       <button
         type="button"
         @click="openAddModal"
-        class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-500 transition-colors shadow-md shadow-emerald-900/30"
+        class="flex items-center space-x-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-sm"
       >
-        <Plus class="h-4 w-4" />
+        <Plus class="h-4 w-4" aria-hidden="true" />
         <span>Tambah Penugasan</span>
       </button>
+    </div>
+
+    <!-- Bar Pencarian & Filter Status -->
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="relative w-full sm:w-72">
+        <Search class="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+        <label for="beban-search" class="sr-only">Cari penugasan</label>
+        <input
+          id="beban-search"
+          v-model="searchQuery"
+          type="search"
+          placeholder="Cari kode, mapel, atau guru..."
+          class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder-slate-500 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-400"
+        />
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] dark:border-slate-800 dark:bg-slate-950">
+        <button
+          v-for="tab in [
+            { id: 'all', label: 'Semua' },
+            { id: 'under', label: 'Belum Tuntas' },
+            { id: 'done', label: 'Tuntas' },
+            { id: 'over', label: 'Kelebihan' }
+          ]"
+          :key="tab.id"
+          type="button"
+          @click="statusFilter = tab.id as any"
+          :class="[
+            'rounded-md px-2.5 py-1 font-semibold transition-colors',
+            statusFilter === tab.id
+              ? 'bg-emerald-700 text-white'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+          ]"
+          :aria-pressed="statusFilter === tab.id"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
     </div>
 
     <!-- Modal Form Edit/Tambah Penugasan -->
     <div
       v-if="isEditing"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="penugasan-dialog-title"
+      tabindex="-1"
+      @keydown.esc="isEditing = false"
     >
       <div class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
-        <div class="border-b border-slate-200 bg-slate-50 px-6 py-4 dark:border-slate-800 dark:bg-slate-950">
-          <h3 id="penugasan-dialog-title" class="text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {{ isNewPenugasan ? 'Tambah Penugasan Guru' : 'Edit Penugasan Guru' }}
-          </h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Isi jumlah JP untuk kelas yang diajar.</p>
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4 dark:border-slate-800 dark:bg-slate-950">
+          <div>
+            <h3 id="penugasan-dialog-title" class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {{ isNewPenugasan ? 'Tambah Penugasan Guru' : 'Edit Penugasan Guru' }}
+            </h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400">Isi jumlah JP untuk kelas yang diajar.</p>
+          </div>
+          <button
+            type="button"
+            @click="isEditing = false"
+            class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            aria-label="Tutup form penugasan"
+          >
+            <X class="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
         <div class="flex-1 overflow-y-auto p-6 space-y-4">
@@ -295,14 +363,24 @@ function getGuruDisplay(a: Penugasan): string {
 
             <div>
               <label for="penugasan-code" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kode di Jadwal *</label>
-              <input
-                id="penugasan-code"
-                v-model="formPenugasan.kode"
-                type="text"
-                placeholder="Contoh: 1, 2A, MAT-1, PJOK"
-                class="w-full rounded-lg border border-slate-300 bg-white text-slate-900 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              />
-              <p class="mt-1 text-[10px] text-slate-400">Gunakan kode ini saat mengisi jadwal. Jika diubah, isi jadwal ikut berubah.</p>
+              <div class="flex items-center gap-2">
+                <input
+                  id="penugasan-code"
+                  v-model="formPenugasan.kode"
+                  type="text"
+                  placeholder="Contoh: 1, 2A, MAT-1, PJOK"
+                  class="flex-1 rounded-lg border border-slate-300 bg-white text-slate-900 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+                <input
+                  id="penugasan-color"
+                  v-model="formPenugasan.warna"
+                  type="color"
+                  aria-label="Warna penanda sel mapel"
+                  title="Warna aksen di kisi jadwal"
+                  class="h-9 w-10 shrink-0 rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+              <p class="mt-1 text-[11px] text-slate-600 dark:text-slate-400">Gunakan kode ini saat mengisi jadwal. Jika diubah, isi jadwal ikut berubah.</p>
             </div>
           </div>
 
@@ -365,7 +443,13 @@ function getGuruDisplay(a: Penugasan): string {
               JP per Minggu untuk Tiap Kelas
               </span>
               <p v-if="jpBawaan > 0" class="mb-2 text-[11px] text-slate-500 dark:text-slate-400">Klik nama kelas untuk mengisi {{ jpBawaan }} JP, atau ketik jumlahnya sendiri.</p>
-            <div class="grid grid-cols-4 gap-2.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+            <div
+              v-if="kelasList.length === 0"
+              class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400"
+            >
+              Belum ada data kelas. Tambahkan kelas di menu Data Kelas agar alokasi JP per kelas muncul di sini.
+            </div>
+            <div v-else class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
               <div
                 v-for="k in kelasList"
                 :key="k.id"
@@ -387,12 +471,12 @@ function getGuruDisplay(a: Penugasan): string {
                     :id="`penugasan-load-${k.id}`"
                     type="number"
                     min="0"
-                    max="10"
+                    max="40"
                     v-model.number="formPenugasan.beban[k.id]"
-                    class="h-7 w-12 rounded border border-slate-300 bg-white text-center text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    class="h-7 w-12 rounded border border-slate-300 bg-white text-center font-mono tabular-nums text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     :aria-label="`Alokasi JP ${k.nama}`"
                   />
-                  <span class="text-[10px] text-slate-500">JP</span>
+                  <span class="text-[10px] text-slate-600 dark:text-slate-400">JP</span>
                 </div>
               </div>
             </div>
@@ -418,9 +502,9 @@ function getGuruDisplay(a: Penugasan): string {
           <button
             type="button"
             @click="savePenugasan()"
-            class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-500 transition-colors shadow-md shadow-emerald-900/30"
+            class="flex items-center space-x-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-sm"
           >
-            <Check class="h-3.5 w-3.5" />
+            <Check class="h-3.5 w-3.5" aria-hidden="true" />
             <span>Simpan Penugasan</span>
           </button>
         </div>
@@ -443,16 +527,16 @@ function getGuruDisplay(a: Penugasan): string {
         </thead>
         <tbody class="divide-y divide-slate-200 dark:divide-slate-800/60">
           <tr
-            v-if="store.proyek.master.penugasan.length === 0"
+            v-if="filteredPenugasan.length === 0"
             class="text-center"
           >
-            <td colspan="7" class="p-8 text-xs text-slate-400 dark:text-slate-500">
-              Belum ada penugasan. Pilih Tambah Penugasan untuk memasukkan mata pelajaran pertama.
+            <td colspan="7" class="p-8 text-xs text-slate-600 dark:text-slate-400">
+              {{ store.proyek.master.penugasan.length === 0 ? 'Belum ada penugasan. Pilih Tambah Penugasan untuk memasukkan mata pelajaran pertama.' : 'Tidak ada penugasan yang sesuai dengan filter atau pencarian.' }}
             </td>
           </tr>
 
           <tr
-            v-for="a in store.proyek.master.penugasan"
+            v-for="a in filteredPenugasan"
             :key="a.id"
             class="hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors"
           >
@@ -482,42 +566,42 @@ function getGuruDisplay(a: Penugasan): string {
               {{ getGuruDisplay(a) }}
             </td>
 
-            <td class="px-4 py-3 text-center font-mono font-medium text-slate-600 dark:text-slate-300">
+            <td class="px-4 py-3 text-center font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
               {{ getTotalBeban(a) }} JP
             </td>
 
-            <td class="px-4 py-3 text-center font-mono font-medium">
+            <td class="px-4 py-3 text-center font-mono tabular-nums font-medium whitespace-nowrap">
               <span
                 :class="[
                   getTerpasangTotal(a) === getTotalBeban(a)
-                    ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                    ? 'text-emerald-700 dark:text-emerald-400 font-bold'
                     : getTerpasangTotal(a) > getTotalBeban(a)
-                    ? 'text-rose-600 dark:text-rose-400 font-bold'
-                    : 'text-amber-600 dark:text-amber-400 font-bold'
+                    ? 'text-rose-700 dark:text-rose-400 font-bold'
+                    : 'text-amber-700 dark:text-amber-400 font-bold'
                 ]"
               >
                 {{ getTerpasangTotal(a) }} JP
               </span>
             </td>
 
-            <td class="px-4 py-3">
+            <td class="px-4 py-3 whitespace-nowrap">
               <span
                 v-if="getTerpasangTotal(a) === getTotalBeban(a)"
-                class="rounded bg-emerald-100 text-emerald-700 border border-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20 px-2 py-0.5 text-[10px] font-medium"
+                class="inline-flex items-center whitespace-nowrap rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 px-2 py-0.5 text-[11px] font-semibold"
               >
-                Lengkap (Tuntas)
+                Tuntas
               </span>
               <span
                 v-else-if="getTerpasangTotal(a) < getTotalBeban(a)"
-                class="rounded bg-indigo-100 text-indigo-700 border border-indigo-300 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500/20 px-2 py-0.5 text-[10px] font-medium"
+                class="inline-flex items-center whitespace-nowrap rounded-md bg-indigo-100 text-indigo-800 border border-indigo-300 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 px-2 py-0.5 text-[11px] font-semibold tabular-nums"
               >
                 Sisa {{ getTotalBeban(a) - getTerpasangTotal(a) }} JP
               </span>
               <span
                 v-else
-                class="rounded bg-rose-100 text-rose-700 border border-rose-300 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/20 px-2 py-0.5 text-[10px] font-medium"
+                class="inline-flex items-center whitespace-nowrap rounded-md bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 px-2 py-0.5 text-[11px] font-semibold tabular-nums"
               >
-                Kelebihan {{ getTerpasangTotal(a) - getTotalBeban(a) }} JP
+                Lebih {{ getTerpasangTotal(a) - getTotalBeban(a) }} JP
               </span>
             </td>
 

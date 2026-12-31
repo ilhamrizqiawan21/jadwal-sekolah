@@ -1,0 +1,85 @@
+name: Build Windows Installer (.exe)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Test & Build Windows (.exe)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run typecheck
+        run: npm run typecheck
+
+      - name: Build application bundle
+        run: npm run build
+
+      - name: Generate Windows icon (.ico)
+        run: node scripts/png-to-ico.cjs
+
+      - name: Package Windows Installer & Portable (.exe)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npx electron-builder --win --publish never
+
+      - name: List generated release files
+        shell: pwsh
+        run: Get-ChildItem -Path release -Filter *.exe | Select-Object Name, Length
+
+      - name: Upload Windows .exe artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: jadwal-pendidikan-windows-exe
+          path: |
+            release/*.exe
+            PANDUAN_PENGGUNA.md
+          retention-days: 30
+
+      - name: Create GitHub Release (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $files = Get-ChildItem -Path release -Filter *.exe | ForEach-Object { $_.FullName }
+          $notes = @"
+          Rilis Jadwal Pendidikan $tag untuk Windows 10/11 (x64).
+
+          ### Berkas Rilis
+          - **Setup (.exe)**: Installer standar Windows (membuat pintasan Desktop & Start Menu).
+          - **Portable (.exe)**: Langsung dijalankan tanpa instalasi.
+
+          ### Perubahan Utama
+          - Tampilan Jadwal Per Guru (`Matriks | Per Guru`) dan Status Bar Sel Aktif dengan Cek Guru Kosong real-time.
+          - Command Palette (`Ctrl+K`), Tukar Sel (*Swap*) & Drag-and-Drop cerdas dengan validasi langsung.
+          - Impor massal CSV / tempel langsung dari Excel untuk Data Guru & Data Kelas.
+          - Pratinjau & ekspor PDF Jadwal Per Kelas (tempel pintu kelas) dan Jadwal Per Guru.
+          - Perbaikan isolasi cadangan bergilir (`cadangan/`) dan panel Riwayat & Pemulihan Cadangan di Pengaturan.
+          - Perbaikan bug ketik langsung, kontras WCAG AA, tata letak responsif, dan data dummy lengkap.
+          "@
+          gh release create $tag @files PANDUAN_PENGGUNA.md --title "Jadwal Pendidikan $tag" --notes $notes

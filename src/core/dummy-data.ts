@@ -1,6 +1,27 @@
 import { CellContent, Guru, JadwalGrid, Kelas, Penugasan, ProyekData } from './types'
 import { getPresetStrukturWaktu } from './default-presets'
 
+export const DUMMY_MAPEL_JP_DEFAULT: Record<string, number> = {
+  MAT: 4,
+  BIN: 4,
+  BIG: 4,
+  IPA: 4,
+  IPS: 4,
+  PPK: 2,
+  PJOK: 2,
+  SENI: 2,
+  AGM: 2,
+  INF: 2,
+  BK: 2,
+  MUL: 2
+}
+
+const DUMMY_LOGO_BASE64 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAADCklEQVR42u2dsW7bMBRFScNAgPQPOuZnOmfqZNTo3LlIkNlw4NlzkcBTpsz9mYz9gxQoEKCdYhiqbVHS43v3SvdOgifpHPKRNEU7JUVRFEVRFIUw85vPf5nvP48N+tv9U5YAkJbOICOPDTqbjDxW4CxC8pSgI8rIzNB3d7f768VqTSkjM0P/8u37/vpxu6GUkdGhHwJvQj8VJhkZHXoJ8FIZVkIsZWT00mIdtN6RpwAdWUaeGnQ0GfPaD9ZnEI3I4X3tKshwFeDZyl+XL+nDw5WLjBpCzEpQRGl5Xb7sr60lWJSqkhI0WMA7eO/ScgjfW0JTxikRJQJmFgMKAvxzn3uMG31nQ7OkhIZOQFsr9+4FkxJQCtdLwuN2M3hWNFjAYrX+7/uWSPhsPYGmB3Sd4XjPiCZRgkqhssCnHITb4DLB1zRUAmx7AVvr7ywA6d2aJmwk+F04UZegd+gR8C3WAGYCvNYCYyk7IT3gz8PP30xgfv14drnfuedDHZNwsfx0ORXY4QIQpETChhRQUwoabBoBfaQwwNZKeAwC2I4Aea8BuvIx6wGRawGtAxQJkABFAiRAkQAJmPAaIFyA1gJOArQatuOiEqQxQAJMM+ZxwHoArtYDxiihBvxBAtoGnDFJKIHfd2IyqAdMQUJN+CkZbEm+3T/lcycoF6t12m03R/d0kV5V+fj1+tIbfkqGP9ZRcoy15DBfFyl994SPwY6AbyrAUkKplBIBJbCj4JsLqCnhmJSmgD6wI+FXEeApgW3AdVsHMM6OIuBX/SqCSUIU/KoCWCREwq8uAF1CNHwXAagSEOC7CfB6GMb7naE8lGcvaGv9no1lhtSyPCQgwQ8RECkBDX6YgAgJiPBDBXhKQIUfLsBDAjJ8CAE1JaDDhxFQQwIDfCgBlhJY4MMJsJDABB9SwBAJbPBhBfSRwAgfWkAXCazwUyL5K8Nze8y7u1ta+DQC2iSwwocvQUNgsuw/UJ0PKIXKtPlDd0CjDS7bzhvlCZlTkBnPrtEeUWrC1sFBotmRoiiKoihK+gdj/0vARCYUbAAAAABJRU5ErkJggg=='
+
+const DUMMY_TTD_BASE64 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAANwAAABICAYAAACdrZvUAAAB60lEQVR42u3bPW7CMBiAYYK6Z0LcgRNw/4kTsPUAiIkbdKqEKkrIj+3P9vOMrYTy92I7CbsdAAAAAAAAAAAAAAAAAAAAAAAAAAAAQCuGVndsPJ7ur/7+uF0PTjul7HuKbep/YITbKDQjHYJLHNtzVKaYCC7zWu3dCCg8BLdhbMJDcAnWanOCmVrziY9ug0sVxyc3WoRHV8HlGImEh+AKrbc+fbwgQKoPLtK6ynM9mg4u6k2MuW+n9BLfeDzdfdFUGFxtD6V7HflMtSsMrrWT1stFuOQdVOEVDK6Hu4Ctxrf2hW/hZQqu51vtLcX3d1/+22YvEmQMzo2F5ccn8rH4NLba93Xq5fdQwflma3PUWxJbDTOckudhiHJyxBcvuq3Oacm7umvWn6GD+905obUz3Xzeri23I/Kv7lMf78HlHj+8CNOuSCNPLXEJruLwcl8cuZcIKQKMONsSnGmm9bjgKBmf4NLZOwTxvbvgU6+FxCY40WWKTmymlExEtjaSVI8CAhyvy+N2PZfeji+Xbr0j3qvoansWOh5PFyMc1Y92S6J78Tnfmb48zoLDqNBZDIITwqwQ1jw+8ChAcFXGEGVEmBOf2DoKzvSoTHQTx0lwiYS4S2mdkOy4Hvww2AhHBdNMAAAAAAAAAAAA6MQPd3JcAY7fhPMAAAAASUVORK5CYII='
+
 interface DummyMapel {
   kode: string
   mapel: string
@@ -220,6 +241,8 @@ export function createDummyProject(): ProyekData {
       kota_tanggal: 'Kota Demo, 1 Juli 2026',
       alamat_sekolah: 'Jl. Pendidikan No. 1, Kota Demo',
       notaris: 'Yayasan Pendidikan · SK DEMO-0001',
+      logo_base64: DUMMY_LOGO_BASE64,
+      ttd_base64: DUMMY_TTD_BASE64,
       pejabat_ttd: {
         jabatan: 'Pimpinan Lembaga',
         nama: 'Pimpinan Lembaga',

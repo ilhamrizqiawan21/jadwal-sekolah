@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import {
   School,
   Calendar,
@@ -37,26 +37,46 @@ const uiStore = useUiStore()
 const currentStep = ref<number>(1)
 const validationErrors = ref<string[]>([])
 
+function createDefaultProfile(): WizardProfileData {
+  return {
+    nama_sekolah: '',
+    jenjang: 'SMP',
+    semester: 'GANJIL',
+    tahun_pelajaran: '2026/2027',
+    kota_tanggal: '',
+    kepala_sekolah_nama: '',
+    kepala_sekolah_nip: '',
+    jabatan_pimpinan: 'Pimpinan Lembaga',
+    jenis_lembaga: 'Lembaga Pendidikan',
+    jenjang_custom: '',
+    kop_base64: '',
+    ttd_base64: ''
+  }
+}
+
 // Form State
-const profile = ref<WizardProfileData>({
-  nama_sekolah: '',
-  jenjang: 'SMP',
-  semester: 'GANJIL',
-  tahun_pelajaran: '2026/2027',
-  kota_tanggal: '',
-  kepala_sekolah_nama: '',
-  kepala_sekolah_nip: '',
-  jabatan_pimpinan: 'Pimpinan Lembaga',
-  jenis_lembaga: 'Lembaga Pendidikan',
-  jenjang_custom: '',
-  kop_base64: '',
-  ttd_base64: ''
-})
+const profile = ref<WizardProfileData>(createDefaultProfile())
 
 const polaMode = ref<'5' | '6' | 'custom'>('5')
 const selectedHariAktif = ref<string[]>([...HARI_5])
 const polaHari = computed(() => selectedHariAktif.value.length)
 const presetJenjang = ref<TingkatTingkat>('SMP')
+
+function resetWizardState(): void {
+  currentStep.value = 1
+  validationErrors.value = []
+  profile.value = createDefaultProfile()
+  polaMode.value = '5'
+  selectedHariAktif.value = [...HARI_5]
+  presetJenjang.value = 'SMP'
+}
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) resetWizardState()
+  }
+)
 
 function selectPolaMode(mode: '5' | '6' | 'custom'): void {
   polaMode.value = mode
@@ -304,18 +324,20 @@ const steps = [
         <div v-if="currentStep === 1" class="space-y-4">
           <div class="grid grid-cols-2 gap-4">
             <div class="col-span-2">
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Lembaga *</label>
+              <label for="wizard-nama-sekolah" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Lembaga *</label>
               <input
+                id="wizard-nama-sekolah"
                 v-model="profile.nama_sekolah"
                 type="text"
                 placeholder="Nama sekolah atau lembaga"
-                class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+                class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-500 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-400"
               />
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Jenjang Pendidikan *</label>
+              <label for="wizard-jenjang" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Jenjang Pendidikan *</label>
               <select
+                id="wizard-jenjang"
                 v-model="profile.jenjang"
                 @change="onJenjangChange"
                 class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
@@ -336,36 +358,39 @@ const steps = [
             </div>
 
             <div v-if="profile.jenjang === 'LAINNYA'">
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Jenjang / Program</label>
+              <label for="wizard-jenjang-custom" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Jenjang / Program</label>
               <input
+                id="wizard-jenjang-custom"
                 v-model="profile.jenjang_custom"
                 type="text"
                 placeholder="Contoh: Kursus, Akademi, atau Program Internal"
-                class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+                class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-500 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-400"
               />
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Tahun Pelajaran *</label>
+              <label for="wizard-tahun" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Tahun Pelajaran *</label>
               <input
+                id="wizard-tahun"
                 v-model="profile.tahun_pelajaran"
                 type="text"
                 placeholder="2026/2027"
-                class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+                class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-500 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-400"
               />
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Semester *</label>
+              <span class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Semester *</span>
               <div class="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   @click="profile.semester = 'GANJIL'"
+                  :aria-pressed="profile.semester === 'GANJIL'"
                   :class="[
-                    'rounded-lg border px-3 py-2 text-xs font-medium transition-all text-center',
+                    'rounded-lg border px-3 py-2 text-xs font-semibold transition-colors text-center',
                     profile.semester === 'GANJIL'
-                      ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
-                      : 'border-slate-300 bg-slate-50 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 dark:hover:text-slate-200'
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+                      : 'border-slate-300 bg-slate-50 text-slate-700 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:text-slate-100'
                   ]"
                 >
                   Ganjil
@@ -373,11 +398,12 @@ const steps = [
                 <button
                   type="button"
                   @click="profile.semester = 'GENAP'"
+                  :aria-pressed="profile.semester === 'GENAP'"
                   :class="[
-                    'rounded-lg border px-3 py-2 text-xs font-medium transition-all text-center',
+                    'rounded-lg border px-3 py-2 text-xs font-semibold transition-colors text-center',
                     profile.semester === 'GENAP'
-                      ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
-                      : 'border-slate-300 bg-slate-50 text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 dark:hover:text-slate-200'
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+                      : 'border-slate-300 bg-slate-50 text-slate-700 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:text-slate-100'
                   ]"
                 >
                   Genap
@@ -386,8 +412,9 @@ const steps = [
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kota dan Tanggal</label>
+              <label for="wizard-kota" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kota dan Tanggal</label>
               <input
+                id="wizard-kota"
                 v-model="profile.kota_tanggal"
                 type="text"
                 placeholder="Contoh: Jakarta, 13 Juli 2026"
@@ -396,8 +423,9 @@ const steps = [
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Penanggung Jawab / Pimpinan</label>
+              <label for="wizard-pimpinan-nama" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Penanggung Jawab / Pimpinan</label>
               <input
+                id="wizard-pimpinan-nama"
                 v-model="profile.kepala_sekolah_nama"
                 type="text"
                 placeholder="Nama lengkap beserta gelar"
@@ -406,8 +434,9 @@ const steps = [
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nomor Identitas Pimpinan</label>
+              <label for="wizard-pimpinan-nip" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nomor Identitas Pimpinan</label>
               <input
+                id="wizard-pimpinan-nip"
                 v-model="profile.kepala_sekolah_nip"
                 type="text"
                 placeholder="Jika ada"
@@ -416,54 +445,59 @@ const steps = [
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Jabatan Penanggung Jawab</label>
+              <label for="wizard-pimpinan-jabatan" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Jabatan Penanggung Jawab</label>
               <input
+                id="wizard-pimpinan-jabatan"
                 v-model="profile.jabatan_pimpinan"
                 type="text"
                 placeholder="Misalnya: Kepala Lembaga, Direktur, atau Pengasuh"
-                class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+                class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-500 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-400"
               />
             </div>
 
             <!-- Upload Logo/Kop & TTD Opsional -->
             <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/60">
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kop / Logo Lembaga (Opsional)</label>
+              <label for="wizard-kop" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Kop / Logo Lembaga (Opsional)</label>
               <input
+                id="wizard-kop"
                 type="file"
                 accept="image/*"
                 @change="(e) => handleImageUpload('kop_base64', e)"
-                class="text-xs text-slate-500 file:mr-2 file:rounded-md file:border-0 file:bg-slate-200 file:px-2.5 file:py-1 file:text-xs file:text-slate-700 hover:file:bg-slate-300 dark:text-slate-400 dark:file:bg-slate-800 dark:file:text-slate-200 dark:hover:file:bg-slate-700"
+                class="text-xs text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-slate-200 file:px-2.5 file:py-1 file:text-xs file:text-slate-800 hover:file:bg-slate-300 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-slate-200 dark:hover:file:bg-slate-700"
               />
-              <span v-if="profile.kop_base64" class="block text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">Gambar dipilih</span>
+              <span v-if="profile.kop_base64" class="block text-[11px] font-medium text-emerald-700 dark:text-emerald-400 mt-1">Gambar dipilih</span>
             </div>
 
             <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/60">
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Gambar Tanda Tangan (Opsional)</label>
+              <label for="wizard-ttd" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Gambar Tanda Tangan (Opsional)</label>
               <input
+                id="wizard-ttd"
                 type="file"
                 accept="image/*"
                 @change="(e) => handleImageUpload('ttd_base64', e)"
-                class="text-xs text-slate-500 file:mr-2 file:rounded-md file:border-0 file:bg-slate-200 file:px-2.5 file:py-1 file:text-xs file:text-slate-700 hover:file:bg-slate-300 dark:text-slate-400 dark:file:bg-slate-800 dark:file:text-slate-200 dark:hover:file:bg-slate-700"
+                class="text-xs text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-slate-200 file:px-2.5 file:py-1 file:text-xs file:text-slate-800 hover:file:bg-slate-300 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-slate-200 dark:hover:file:bg-slate-700"
               />
-              <span v-if="profile.ttd_base64" class="block text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">Tanda tangan dipilih</span>
+              <span v-if="profile.ttd_base64" class="block text-[11px] font-medium text-emerald-700 dark:text-emerald-400 mt-1">Tanda tangan dipilih</span>
             </div>
           </div>
         </div>
 
         <!-- Step 2: Pola Hari Belajar -->
         <div v-if="currentStep === 2" class="space-y-4">
-          <div class="text-sm text-slate-600 dark:text-slate-300 mb-2">
+          <div class="text-sm text-slate-700 dark:text-slate-300 mb-2">
             Hari apa saja kegiatan belajar berlangsung?
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             <!-- Pilihan 5 Hari -->
-            <div
+            <button
+              type="button"
               @click="selectPolaMode('5')"
+              :aria-pressed="polaMode === '5'"
               :class="[
-                'cursor-pointer rounded-2xl border p-4 transition-all',
+                'text-left rounded-2xl border p-4 transition-colors',
                 polaMode === '5'
-                  ? 'border-emerald-500 bg-emerald-50/70 shadow-md shadow-emerald-500/10 dark:bg-emerald-500/10 dark:shadow-emerald-500/10'
+                  ? 'border-emerald-600 bg-emerald-50/80 shadow-sm dark:bg-emerald-500/15'
                   : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700'
               ]"
             >
@@ -473,7 +507,7 @@ const steps = [
                   :class="[
                     'h-5 w-5 rounded-full border flex items-center justify-center text-xs',
                     polaMode === '5'
-                      ? 'border-emerald-500 bg-emerald-500 text-slate-950 font-bold'
+                      ? 'border-emerald-600 bg-emerald-600 text-white font-bold'
                       : 'border-slate-300 dark:border-slate-700'
                   ]"
                 >
@@ -483,15 +517,17 @@ const steps = [
               <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 Senin sampai Jumat, libur Sabtu & Minggu.
               </p>
-            </div>
+            </button>
 
             <!-- Pilihan 6 Hari -->
-            <div
+            <button
+              type="button"
               @click="selectPolaMode('6')"
+              :aria-pressed="polaMode === '6'"
               :class="[
-                'cursor-pointer rounded-2xl border p-4 transition-all',
+                'text-left rounded-2xl border p-4 transition-colors',
                 polaMode === '6'
-                  ? 'border-emerald-500 bg-emerald-50/70 shadow-md shadow-emerald-500/10 dark:bg-emerald-500/10 dark:shadow-emerald-500/10'
+                  ? 'border-emerald-600 bg-emerald-50/80 shadow-sm dark:bg-emerald-500/15'
                   : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700'
               ]"
             >
@@ -501,7 +537,7 @@ const steps = [
                   :class="[
                     'h-5 w-5 rounded-full border flex items-center justify-center text-xs',
                     polaMode === '6'
-                      ? 'border-emerald-500 bg-emerald-500 text-slate-950 font-bold'
+                      ? 'border-emerald-600 bg-emerald-600 text-white font-bold'
                       : 'border-slate-300 dark:border-slate-700'
                   ]"
                 >
@@ -511,15 +547,17 @@ const steps = [
               <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 Senin sampai Sabtu, libur hari Minggu.
               </p>
-            </div>
+            </button>
 
             <!-- Pilihan Fleksibel / Kustom -->
-            <div
+            <button
+              type="button"
               @click="selectPolaMode('custom')"
+              :aria-pressed="polaMode === 'custom'"
               :class="[
-                'cursor-pointer rounded-2xl border p-4 transition-all',
+                'text-left rounded-2xl border p-4 transition-colors',
                 polaMode === 'custom'
-                  ? 'border-emerald-500 bg-emerald-50/70 shadow-md shadow-emerald-500/10 dark:bg-emerald-500/10 dark:shadow-emerald-500/10'
+                  ? 'border-emerald-600 bg-emerald-50/80 shadow-sm dark:bg-emerald-500/15'
                   : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700'
               ]"
             >
@@ -529,7 +567,7 @@ const steps = [
                   :class="[
                     'h-5 w-5 rounded-full border flex items-center justify-center text-xs',
                     polaMode === 'custom'
-                      ? 'border-emerald-500 bg-emerald-500 text-slate-950 font-bold'
+                      ? 'border-emerald-600 bg-emerald-600 text-white font-bold'
                       : 'border-slate-300 dark:border-slate-700'
                   ]"
                 >
@@ -539,7 +577,7 @@ const steps = [
               <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 Pilih hari belajar satu per satu, termasuk Minggu.
               </p>
-            </div>
+            </button>
           </div>
 
           <!-- Pemilih Hari Aktif & Libur -->
@@ -602,7 +640,7 @@ const steps = [
           </div>
 
           <div class="grid grid-cols-2 gap-3.5">
-            <div
+            <button
               v-for="item in [
                 { id: 'SD', title: 'SD / MI', durasi: '35 menit per JP', jam: '3 sesi (6 JP)', desc: 'Jumat 2 sesi (4 JP)' },
                 { id: 'SMP', title: 'SMP / MTs', durasi: '40 menit per JP', jam: '4 sesi (8 JP)', desc: 'Jumat 3 sesi (6 JP)' },
@@ -611,11 +649,13 @@ const steps = [
                 { id: 'LAINNYA', title: 'Atur Sendiri', durasi: 'Durasi pilihan', jam: 'Tentukan jumlah sesi', desc: 'Atur jam mulai dan waktu istirahat.' }
               ]"
               :key="item.id"
+              type="button"
               @click="presetJenjang = item.id as TingkatTingkat"
+              :aria-pressed="presetJenjang === item.id"
               :class="[
-                'cursor-pointer rounded-xl border p-4 transition-all',
+                'text-left rounded-xl border p-4 transition-colors',
                 presetJenjang === item.id
-                  ? 'border-emerald-500 bg-emerald-50/70 shadow-sm dark:bg-emerald-500/10 dark:shadow-emerald-500/10'
+                  ? 'border-emerald-600 bg-emerald-50/80 shadow-sm dark:bg-emerald-500/15'
                   : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700'
               ]"
             >
@@ -625,9 +665,9 @@ const steps = [
                   {{ item.durasi }}
                 </span>
               </div>
-              <div class="text-[11px] font-mono text-slate-600 dark:text-slate-400 mb-1.5">{{ item.jam }}</div>
-              <p class="text-xs text-slate-500 dark:text-slate-400">{{ item.desc }}</p>
-            </div>
+              <div class="text-[11px] font-mono text-slate-700 dark:text-slate-300 mb-1.5">{{ item.jam }}</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400">{{ item.desc }}</p>
+            </button>
           </div>
           <div v-if="presetJenjang === 'LAINNYA'" class="grid grid-cols-2 gap-3 rounded-xl border border-emerald-500/30 bg-emerald-50/50 p-4 dark:border-emerald-500/20 dark:bg-emerald-500/5">
             <div>
@@ -732,19 +772,19 @@ const steps = [
             v-if="currentStep < 4"
             type="button"
             @click="nextStep"
-            class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-500 transition-colors shadow-lg shadow-emerald-900/20"
+            class="flex items-center space-x-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-sm"
           >
             <span>Lanjut</span>
-            <ChevronRight class="h-4 w-4" />
+            <ChevronRight class="h-4 w-4" aria-hidden="true" />
           </button>
 
           <button
             v-else
             type="button"
             @click="finishWizard"
-            class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400 transition-colors shadow-lg shadow-emerald-500/20"
+            class="flex items-center space-x-1.5 rounded-lg bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-sm"
           >
-            <CheckCircle2 class="h-4 w-4" />
+            <CheckCircle2 class="h-4 w-4" aria-hidden="true" />
             <span>Buat Jadwal</span>
           </button>
         </div>

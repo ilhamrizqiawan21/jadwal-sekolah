@@ -13,14 +13,24 @@ import {
   PanelRightOpen,
   PanelRightClose,
   Maximize2,
-  Minimize2
+  Minimize2,
+  Palette,
+  Users,
+  GraduationCap,
+  FileText,
+  UserCheck,
+  Table2,
+  X,
+  ArrowLeftRight
 } from 'lucide-vue-next'
 import { useScheduleStore } from '../../stores/scheduleStore'
 import { useUiStore, SelectedCell } from '../../stores/uiStore'
 import { parseCellJP, cellTextJP, ambilTokenAktif } from '@core/cell-parser'
 import { SlotJam, Penugasan } from '@core/types'
-import { getGuruCodes } from '@core/guru-codes'
+import { getGuruCode, getGuruCodes } from '@core/guru-codes'
 import { getSlotOperatorLabel } from '@core/session-config'
+import { evaluateCellSwap, findAvailableTeachersAtSlot, getPenugasanGuruIds } from '@core/schedule-insights'
+import TeacherScheduleView from './TeacherScheduleView.vue'
 
 const store = useScheduleStore()
 const uiStore = useUiStore()
@@ -45,11 +55,94 @@ interface SaranKode {
   guruNama: string
   mapel: string
   sisaJp: number
+  targetKelasJp: number
 }
 const showSuggestions = ref(false)
 const suggestionList = ref<SaranKode[]>([])
 const activeSuggestionIndex = ref(-1)
 const suggestionPos = ref<{ top: number; left: number } | null>(null)
+const showAvailableTeachersPopover = ref(false)
+
+// State Tukar Sel (Swap Mode) & Drag-and-Drop Cerdas
+const swapSourceCell = ref<SelectedCell | null>(null)
+const dragSourceCell = ref<SelectedCell | null>(null)
+const hoveredDropTarget = ref<SelectedCell | null>(null)
+
+const activeTransferSource = computed<SelectedCell | null>(
+  () => dragSourceCell.value || swapSourceCell.value
+)
+
+const hoveredDropEvaluation = computed(() => {
+  if (!activeTransferSource.value || !hoveredDropTarget.value) return null
+  return evaluateCellSwap(store.proyek, activeTransferSource.value, hoveredDropTarget.value)
+})
+
+function isSameCell(a: SelectedCell | null, hari: string, slotId: string, kelasId: string): boolean {
+  return Boolean(a && a.hari === hari && a.slotId === slotId && a.kelasId === kelasId)
+}
+
+function toggleSwapMode(): void {
+  if (swapSourceCell.value) {
+    swapSourceCell.value = null
+    hoveredDropTarget.value = null
+    return
+  }
+  if (!uiStore.selectedCell) return
+  swapSourceCell.value = { ...uiStore.selectedCell }
+}
+
+function cancelSwapMode(): void {
+  swapSourceCell.value = null
+  dragSourceCell.value = null
+  hoveredDropTarget.value = null
+}
+
+function executeTransfer(source: SelectedCell, target: SelectedCell): void {
+  if (isSameCell(source, target.hari, target.slotId, target.kelasId)) {
+    cancelSwapMode()
+    return
+  }
+  const evalBefore = evaluateCellSwap(store.proyek, source, target)
+  store.swapCells(source, target)
+  uiStore.setSelectedCell({ ...target })
+  cancelSwapMode()
+  if (!evalBefore.safe && evalBefore.reasons.length > 0) {
+    showToast(evalBefore.reasons[0])
+  }
+}
+
+function onCellDragStart(event: DragEvent, hari: string, slotId: string, kelasId: string): void {
+  if (editingCell.value || !getCellRaw(hari, slotId, kelasId)) {
+    event.preventDefault()
+    return
+  }
+  dragSourceCell.value = { hari, slotId, kelasId }
+  swapSourceCell.value = null
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', getCellRaw(hari, slotId, kelasId))
+  }
+}
+
+function onCellDragOver(event: DragEvent, hari: string, slotId: string, kelasId: string): void {
+  if (!dragSourceCell.value) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  if (!isSameCell(hoveredDropTarget.value, hari, slotId, kelasId)) {
+    hoveredDropTarget.value = { hari, slotId, kelasId }
+  }
+}
+
+function onCellDrop(event: DragEvent, hari: string, slotId: string, kelasId: string): void {
+  if (!dragSourceCell.value) return
+  event.preventDefault()
+  executeTransfer(dragSourceCell.value, { hari, slotId, kelasId })
+}
+
+function onCellDragEnd(): void {
+  dragSourceCell.value = null
+  hoveredDropTarget.value = null
+}
 
 // Toast bentrok
 const toastMessage = ref<string | null>(null)
@@ -102,13 +195,108 @@ const penugasanByCode = computed(() => {
   const map: Record<string, { warna?: string; guru_id?: string; guru_ids?: string[] }> = {}
   for (const p of store.proyek.master.penugasan) {
     map[p.kode.toUpperCase()] = {
-      warna: p.warna_sel,
+      warna: p.warna_sel || p.warna,
       guru_id: p.guru_id,
       guru_ids: p.guru_ids
     }
   }
   return map
 })
+
+function getPrimaryCellColor(hari: string, slotId: string, kelasId: string): string | null {
+  if (!uiStore.showCellColors) return null
+  const cell = store.getCell(hari, slotId, kelasId)
+  const firstCode = cell[0]?.[0] || cell[1]?.[0]
+  if (!firstCode) return null
+  return penugasanByCode.value[firstCode.toUpperCase()]?.warna || null
+}
+
+function getCellAccentStyle(hari: string, slotId: string, kelasId: string): Record<string, string> | undefined {
+  if (hasClash(hari, slotId, kelasId) || isHighlighted(hari, slotId, kelasId)) return undefined
+  const color = getPrimaryCellColor(hari, slotId, kelasId)
+  if (!color) return undefined
+  return {
+    boxShadow: `inset 3px 0 0 0 ${color}`
+  }
+}
+
+function getCellStateClasses(hari: string, slotId: string, kelasId: string): string {
+  const isSelected =
+    uiStore.selectedCell?.hari === hari &&
+    uiStore.selectedCell?.slotId === slotId &&
+    uiStore.selectedCell?.kelasId === kelasId
+
+  // Status Drag-and-Drop / Mode Tukar Sel (sorot asal & target valid/bentrok)
+  if (isSameCell(activeTransferSource.value, hari, slotId, kelasId)) {
+    return 'bg-indigo-100 text-indigo-950 dark:bg-indigo-500/25 dark:text-indigo-100 ring-2 ring-indigo-600 dark:ring-indigo-400 ring-inset z-10'
+  }
+  if (
+    activeTransferSource.value &&
+    isSameCell(hoveredDropTarget.value, hari, slotId, kelasId) &&
+    hoveredDropEvaluation.value
+  ) {
+    return hoveredDropEvaluation.value.safe
+      ? 'bg-emerald-100 text-emerald-950 dark:bg-emerald-500/30 dark:text-emerald-100 ring-2 ring-emerald-600 dark:ring-emerald-400 ring-inset z-10'
+      : 'bg-rose-100 text-rose-950 dark:bg-rose-500/30 dark:text-rose-100 ring-2 ring-rose-600 dark:ring-rose-400 ring-inset z-10'
+  }
+
+  if (hasClash(hari, slotId, kelasId)) {
+    return isSelected
+      ? 'bg-rose-100 text-rose-900 dark:bg-rose-500/25 dark:text-rose-200 ring-2 ring-rose-600 ring-inset font-bold z-10'
+      : 'bg-rose-50 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300 ring-2 ring-rose-500/90 ring-inset font-bold'
+  }
+  if (isHighlighted(hari, slotId, kelasId)) {
+    return isSelected
+      ? 'bg-amber-100 text-amber-950 dark:bg-amber-400/30 dark:text-amber-100 ring-2 ring-amber-600 dark:ring-amber-400 ring-inset z-10'
+      : 'bg-amber-50 text-amber-900 dark:bg-amber-400/20 dark:text-amber-200 ring-2 ring-amber-500/80 dark:ring-amber-400/80 ring-inset'
+  }
+  if (isSelected) {
+    return 'bg-emerald-50 text-emerald-950 dark:bg-emerald-500/20 dark:text-white ring-2 ring-emerald-600 dark:ring-emerald-400 ring-inset z-10'
+  }
+  return 'bg-white hover:bg-slate-50 dark:bg-slate-900/60 dark:hover:bg-slate-800/70'
+}
+
+// Ringkasan sel aktif untuk Status Bar bawah
+const selectedCellSummary = computed(() => {
+  const cur = uiStore.selectedCell
+  if (!cur) return null
+  const kelas = kelasList.value.find((k) => k.id === cur.kelasId)
+  const hariData = store.proyek.struktur_waktu.hari[cur.hari]
+  const slotIdx = hariData?.slots.findIndex((s) => s.id === cur.slotId) ?? -1
+  const slot = slotIdx >= 0 ? hariData?.slots[slotIdx] : undefined
+  const slotLabel = slot && hariData ? getSlotOperatorLabel(slot, getKbmOrdinal(hariData.slots, slotIdx)) : cur.slotId
+  const waktu = slot?.waktu?.length
+    ? slot.waktu.length > 1
+      ? `${slot.waktu[0].split('-')[0]}-${slot.waktu[slot.waktu.length - 1].split('-')[1] || ''}`
+      : slot.waktu[0]
+    : ''
+  const raw = getCellRaw(cur.hari, cur.slotId, cur.kelasId)
+  const details = getCellTokenDetails(raw)
+  const availability = findAvailableTeachersAtSlot(store.proyek, cur.hari, cur.slotId)
+  return {
+    hari: cur.hari,
+    slotId: cur.slotId,
+    slotLabel,
+    waktu,
+    kelasNama: kelas?.nama || cur.kelasId,
+    raw,
+    details,
+    availability
+  }
+})
+
+function formatShortDay(hari: string): string {
+  const map: Record<string, string> = {
+    senin: 'Sen',
+    selasa: 'Sel',
+    rabu: 'Rab',
+    kamis: 'Kam',
+    jumat: 'Jum',
+    sabtu: 'Sab',
+    minggu: 'Min'
+  }
+  return map[hari.toLowerCase()] || hari.slice(0, 3)
+}
 
 // Peta nama guru untuk tampilan saran autocomplete
 const namaGuruMap = computed(() => {
@@ -247,7 +435,8 @@ function computeSuggestions(token: string): SaranKode[] {
     kode: m.p.kode,
     guruNama: m.guruNama,
     mapel: m.p.mapel,
-    sisaJp: getSisaJpKelas(m.p, activeKelasId)
+    sisaJp: getSisaJpKelas(m.p, activeKelasId),
+    targetKelasJp: activeKelasId ? (m.p.beban[activeKelasId] || 0) : 0
   }))
 }
 
@@ -369,6 +558,10 @@ function selectCell(hari: string, slotId: string, kelasId: string): void {
   if (editingCell.value) {
     commitEdit()
   }
+  if (swapSourceCell.value) {
+    executeTransfer(swapSourceCell.value, { hari, slotId, kelasId })
+    return
+  }
   uiStore.setSelectedCell({ hari, slotId, kelasId })
 }
 
@@ -381,8 +574,16 @@ function startEditing(hari: string, slotId: string, kelasId: string, initialChar
 
   nextTick(() => {
     const input = getInputEl()
-    input?.focus()
-    input?.select()
+    if (!input) return
+    input.focus()
+    if (initialChar !== undefined) {
+      // Letakkan kursor di akhir karakter pertama agar ketikan berikutnya tidak menimpa huruf pertama
+      const len = editingText.value.length
+      input.setSelectionRange(len, len)
+      onCellInput()
+    } else {
+      input.select()
+    }
   })
 }
 
@@ -435,7 +636,8 @@ function handleKeyDown(event: KeyboardEvent): void {
   ) {
     return
   }
-  if (uiStore.isWizardOpen) return
+  if (uiStore.isWizardOpen || uiStore.isCommandPaletteOpen) return
+  if (uiStore.gridViewMode !== 'matrix') return
 
   // Jika sedang edit teks di input sel, biarkan Enter / Tab / Escape dihandle di input
   if (editingCell.value) return
@@ -457,6 +659,23 @@ function handleKeyDown(event: KeyboardEvent): void {
 
   const cur = uiStore.selectedCell
   if (!cur) return
+
+  // Mode Tukar Sel via Keyboard (Ctrl+Shift+X, Escape batal, Enter eksekusi)
+  if (event.key === 'Escape' && swapSourceCell.value) {
+    event.preventDefault()
+    cancelSwapMode()
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'x') {
+    event.preventDefault()
+    toggleSwapMode()
+    return
+  }
+  if (event.key === 'Enter' && swapSourceCell.value) {
+    event.preventDefault()
+    executeTransfer(swapSourceCell.value, cur)
+    return
+  }
 
   // Pintasan Undo/Redo/Copy/Paste
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
@@ -564,7 +783,12 @@ function moveSelection(direction: string): void {
   const targetSlot = allKbmSlots[nextSlotIdx]
   const targetKelas = kelasList.value[nextKelasIdx]
   if (targetSlot && targetKelas) {
-    selectCell(targetSlot.hari, targetSlot.slotId, targetKelas.id)
+    if (swapSourceCell.value) {
+      uiStore.setSelectedCell({ hari: targetSlot.hari, slotId: targetSlot.slotId, kelasId: targetKelas.id })
+      hoveredDropTarget.value = { hari: targetSlot.hari, slotId: targetSlot.slotId, kelasId: targetKelas.id }
+    } else {
+      selectCell(targetSlot.hari, targetSlot.slotId, targetKelas.id)
+    }
     // Scroll view ke sel terpilih jika di luar viewport
     const el = document.getElementById(
       `cell-${targetSlot.hari}-${targetSlot.slotId}-${targetKelas.id}`
@@ -636,30 +860,60 @@ onUnmounted(() => {
 
 <template>
   <div class="relative flex h-full w-full flex-col overflow-hidden bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100 select-none">
-    <!-- Toolbar Kisi Jadwal Responsif -->
-    <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/90 px-3 py-2 text-xs shrink-0">
-      <!-- Kolom Kiri: Judul & Filter Hari -->
+    <!-- Toolbar Kisi Jadwal Satu Baris Bersih -->
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/90 px-3 py-1.5 text-xs shrink-0">
+      <!-- Kolom Kiri: Switcher Mode (Matriks vs Per Guru) & Filter Hari -->
       <div class="flex flex-wrap items-center gap-2">
-        <span class="font-bold text-slate-700 dark:text-slate-200 text-xs hidden sm:inline">Kisi Jadwal</span>
-        <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">|</span>
-        <span class="hidden lg:inline text-[10px] text-slate-400 dark:text-slate-500">Klik dua kali atau tekan Enter untuk mengisi sel</span>
+        <!-- Switcher Matriks Kelas vs Jadwal Per Guru -->
+        <div class="flex items-center rounded-lg bg-slate-200/80 p-0.5 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <button
+            type="button"
+            @click="uiStore.setGridViewMode('matrix')"
+            :class="[
+              'flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors',
+              uiStore.gridViewMode === 'matrix'
+                ? 'bg-white text-emerald-800 shadow-xs dark:bg-emerald-700 dark:text-white'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            ]"
+            :aria-pressed="uiStore.gridViewMode === 'matrix'"
+          >
+            <Table2 class="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Matriks</span>
+          </button>
+          <button
+            type="button"
+            @click="uiStore.setGridViewMode('teacher')"
+            :class="[
+              'flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors',
+              uiStore.gridViewMode === 'teacher'
+                ? 'bg-white text-emerald-800 shadow-xs dark:bg-emerald-700 dark:text-white'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            ]"
+            :aria-pressed="uiStore.gridViewMode === 'teacher'"
+          >
+            <UserCheck class="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Per Guru</span>
+          </button>
+        </div>
 
-
-        <!-- Segmented Tab Pemilih Hari (Fokus Harian) -->
-        <div class="flex flex-wrap items-center gap-0.5 rounded-xl bg-slate-200/70 p-0.5 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+        <!-- Segmented Tab Pemilih Hari (hanya di mode Matriks) -->
+        <div
+          v-if="uiStore.gridViewMode === 'matrix'"
+          class="flex items-center gap-0.5 rounded-lg bg-slate-200/80 p-0.5 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        >
           <button
             type="button"
             @click="selectHariFilter('all')"
             :class="[
-              'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors',
+              'rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors',
               uiStore.selectedHariFilter === 'all'
-                ? 'bg-white text-emerald-700 shadow-xs dark:bg-emerald-600 dark:text-white'
+                ? 'bg-white text-emerald-800 shadow-xs dark:bg-emerald-700 dark:text-white'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             ]"
             title="Tampilkan semua hari pembelajaran (Alt+1)"
             :aria-pressed="uiStore.selectedHariFilter === 'all'"
           >
-            Semua Hari
+            Semua
           </button>
           <button
             type="button"
@@ -667,115 +921,186 @@ onUnmounted(() => {
             :key="hari.nama"
             @click="selectHariFilter(hari.nama)"
             :class="[
-              'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors capitalize',
+              'rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors capitalize',
               uiStore.selectedHariFilter.toLowerCase() === hari.nama.toLowerCase()
-                ? 'bg-white text-emerald-700 shadow-xs dark:bg-emerald-600 dark:text-white'
+                ? 'bg-white text-emerald-800 shadow-xs dark:bg-emerald-700 dark:text-white'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             ]"
             :title="`Fokus ke jadwal hari ${hari.nama} (Alt+${idx + 2})`"
             :aria-pressed="uiStore.selectedHariFilter.toLowerCase() === hari.nama.toLowerCase()"
           >
-            {{ hari.nama }}
+            <span class="hidden 2xl:inline">{{ hari.nama }}</span>
+            <span class="2xl:hidden">{{ formatShortDay(hari.nama) }}</span>
           </button>
         </div>
       </div>
 
-      <!-- Kolom Kanan: Mode Ukuran/Densitas, Undo/Redo, & Toggle Panel Masalah -->
-      <div class="flex items-center space-x-2 text-slate-500 dark:text-slate-400 ml-auto">
-        <!-- Toggle Ukuran Tampilan Sel: Kompak vs Besar & Fokus -->
-        <div class="flex items-center rounded-xl bg-slate-200/70 p-0.5 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+      <!-- Kolom Kanan: Ukuran Sel, Warna, Undo/Redo, & Panel Samping -->
+      <div class="flex items-center space-x-1 text-slate-600 dark:text-slate-400 ml-auto">
+        <template v-if="uiStore.gridViewMode === 'matrix'">
+          <!-- Toggle Ukuran Tampilan Sel: Kompak vs Rincian -->
+          <div class="flex items-center rounded-lg bg-slate-200/80 p-0.5 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              @click="uiStore.setGridDensity('compact')"
+              :class="[
+                'flex items-center space-x-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors',
+                !isLargeView
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+              ]"
+              title="Tampilan kompak: lebih banyak sesi sekaligus"
+              aria-label="Tampilan kompak"
+              :aria-pressed="!isLargeView"
+            >
+              <Minimize2 class="h-3.5 w-3.5" aria-hidden="true" />
+              <span class="hidden 2xl:inline">Kompak</span>
+            </button>
+            <button
+              type="button"
+              @click="uiStore.setGridDensity('large')"
+              :class="[
+                'flex items-center space-x-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors',
+                isLargeView
+                  ? 'bg-white text-emerald-800 shadow-xs dark:bg-emerald-700 dark:text-white font-semibold'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+              ]"
+              title="Tampilan rincian: perbesar sel untuk melihat nama mapel"
+              aria-label="Tampilan rincian"
+              :aria-pressed="isLargeView"
+            >
+              <Maximize2 class="h-3.5 w-3.5" aria-hidden="true" />
+              <span class="hidden 2xl:inline">Rincian</span>
+            </button>
+          </div>
+
+          <!-- Toggle Aksen Warna Mapel -->
           <button
             type="button"
-            @click="uiStore.setGridDensity('compact')"
+            @click="uiStore.toggleCellColors"
+            :aria-pressed="uiStore.showCellColors"
             :class="[
-              'flex items-center space-x-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all',
-              !isLargeView
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100 font-semibold'
-                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+              'flex items-center space-x-1 rounded-lg border px-1.5 py-1 text-[11px] font-medium transition-colors',
+              uiStore.showCellColors
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400'
             ]"
-            title="Tampilkan lebih banyak sesi sekaligus"
-            :aria-pressed="!isLargeView"
+            title="Tampilkan atau sembunyikan penanda warna mapel di tiap sel"
+            aria-label="Toggle warna mapel di sel"
           >
-            <Minimize2 class="h-3 w-3" />
-            <span class="hidden md:inline">Kompak</span>
+            <Palette class="h-3.5 w-3.5" aria-hidden="true" />
+            <span class="hidden 2xl:inline">Warna</span>
+          </button>
+
+          <div class="h-4 w-px bg-slate-300 dark:bg-slate-700 hidden sm:block" />
+
+          <!-- Undo & Redo -->
+          <button
+            type="button"
+            :disabled="!store.canUndo"
+            @click="store.undo()"
+            class="flex items-center space-x-1 rounded-lg p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200 disabled:opacity-35 transition-colors"
+            title="Urungkan perubahan (Ctrl+Z)"
+            aria-label="Batalkan perubahan terakhir"
+          >
+            <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
-            @click="uiStore.setGridDensity('large')"
-            :class="[
-              'flex items-center space-x-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all',
-              isLargeView
-                ? 'bg-white text-emerald-700 shadow-xs dark:bg-emerald-600 dark:text-white font-semibold'
-                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-            ]"
-            title="Perbesar sel untuk melihat rincian mata pelajaran"
-            :aria-pressed="isLargeView"
+            :disabled="!store.canRedo"
+            @click="store.redo()"
+            class="flex items-center space-x-1 rounded-lg p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200 disabled:opacity-35 transition-colors"
+            title="Ulangi perubahan (Ctrl+Y)"
+            aria-label="Ulangi perubahan terakhir"
           >
-            <Maximize2 class="h-3 w-3" />
-            <span class="hidden md:inline">Rincian</span>
+            <RotateCw class="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-        </div>
 
-        <div class="h-4 w-px bg-slate-300 dark:bg-slate-700 hidden sm:block" />
-
-        <!-- Undo & Redo -->
-        <button
-          type="button"
-          :disabled="!store.canUndo"
-          @click="store.undo()"
-          class="flex items-center space-x-1 rounded-lg p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-30 transition-colors"
-          title="Urungkan perubahan (Ctrl+Z)"
-          aria-label="Batalkan perubahan terakhir"
-        >
-          <RotateCcw class="h-3.5 w-3.5" />
-          <span class="hidden lg:inline text-[11px]">Urungkan</span>
-        </button>
-        <button
-          type="button"
-          :disabled="!store.canRedo"
-          @click="store.redo()"
-          class="flex items-center space-x-1 rounded-lg p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-30 transition-colors"
-          title="Ulangi perubahan (Ctrl+Y)"
-          aria-label="Ulangi perubahan terakhir"
-        >
-          <RotateCw class="h-3.5 w-3.5" />
-          <span class="hidden lg:inline text-[11px]">Ulangi</span>
-        </button>
-
-        <div class="h-4 w-px bg-slate-300 dark:bg-slate-700" />
+          <div class="h-4 w-px bg-slate-300 dark:bg-slate-700" />
+        </template>
 
         <!-- Toggle Panel Masalah & Kode (Sidebar Kanan) -->
         <button
           type="button"
           @click="uiStore.toggleRightSidebar"
+          :aria-expanded="uiStore.isRightSidebarOpen"
           :class="[
-            'flex items-center space-x-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold transition-all',
+            'flex items-center space-x-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors',
             uiStore.isRightSidebarOpen
               ? 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200'
-              : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
           ]"
-          :title="uiStore.isRightSidebarOpen ? 'Tutup Panel Masalah & Kode (Ctrl+I)' : 'Buka Panel Masalah & Kode (Ctrl+I)'"
-          :aria-label="uiStore.isRightSidebarOpen ? 'Tutup panel masalah dan kode' : 'Buka panel masalah dan kode'"
+          :title="uiStore.isRightSidebarOpen ? 'Tutup Panel Pemeriksaan & Kode (Ctrl+I)' : 'Buka Panel Pemeriksaan & Kode (Ctrl+I)'"
+          :aria-label="uiStore.isRightSidebarOpen ? 'Tutup panel pemeriksaan dan kode' : 'Buka panel pemeriksaan dan kode'"
         >
-          <PanelRightOpen v-if="!uiStore.isRightSidebarOpen" class="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-          <PanelRightClose v-else class="h-3.5 w-3.5 shrink-0" />
-          <span class="hidden md:inline">Panel Masalah</span>
+          <PanelRightOpen v-if="!uiStore.isRightSidebarOpen" class="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+          <PanelRightClose v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span class="hidden md:inline">Panel</span>
           <span
+            v-if="errorCount > 0 || !uiStore.isRightSidebarOpen"
             :class="[
-              'rounded-full px-1.5 py-0.2 text-[10px] font-bold font-mono',
+              'rounded-full px-1.5 py-0.2 text-[10px] font-bold font-mono tabular-nums',
               errorCount > 0
-                ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400'
-                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400'
+                ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300'
+                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
             ]"
           >
-            {{ errorCount > 0 ? `${errorCount} Masalah` : 'Tanpa Bentrok' }}
+            {{ errorCount > 0 ? errorCount : '✓' }}
           </span>
         </button>
       </div>
     </div>
 
-    <!-- Area Tabel Jadwal dengan Virtual Scroll & Sticky Headers -->
-    <div @scroll="closeSuggestions" class="flex-1 overflow-auto bg-slate-50 dark:bg-slate-900">
+    <!-- Mode Tampilan 2: Jadwal Per Guru -->
+    <TeacherScheduleView v-if="uiStore.gridViewMode === 'teacher'" class="flex-1 overflow-hidden" />
+
+    <!-- Empty State Proyek Baru (Belum Ada Kelas) -->
+    <div
+      v-else-if="kelasList.length === 0"
+      class="flex flex-1 items-center justify-center bg-slate-50 p-8 dark:bg-slate-900"
+    >
+      <div class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm dark:border-slate-800 dark:bg-slate-950/70">
+        <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-400">
+          <GraduationCap class="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">
+          Jadwal Belum Memiliki Kolom Kelas
+        </h2>
+        <p class="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          Untuk mulai menyusun jadwal, lengkapi data kelas, guru, dan beban mengajar terlebih dahulu, atau buka contoh jadwal siap pakai untuk mencoba alur aplikasi.
+        </p>
+
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            @click="uiStore.setActiveTab('kelas')"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-xs"
+          >
+            <GraduationCap class="h-4 w-4" aria-hidden="true" />
+            <span>Tambah Data Kelas</span>
+          </button>
+          <button
+            type="button"
+            @click="uiStore.setActiveTab('guru')"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
+          >
+            <Users class="h-4 w-4" aria-hidden="true" />
+            <span>Tambah Data Guru</span>
+          </button>
+          <button
+            type="button"
+            @click="store.loadDummyProject()"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 transition-colors"
+          >
+            <FileText class="h-4 w-4" aria-hidden="true" />
+            <span>Buka Contoh Jadwal</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Area Tabel Jadwal dengan Sticky Headers -->
+    <div v-else @scroll="closeSuggestions" class="flex-1 overflow-auto bg-slate-50 dark:bg-slate-900">
       <table class="border-separate border-spacing-0 text-center text-xs table-fixed">
         <!-- Kolom Lebar Tetap untuk Menjamin Sticky Alignment Sempurna -->
         <colgroup>
@@ -805,8 +1130,8 @@ onUnmounted(() => {
               v-for="kelas in kelasList"
               :key="kelas.id"
               :class="[
-                'border-b border-r border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/95 px-3 py-2.5 font-bold text-emerald-600 dark:text-emerald-400 text-center transition-all',
-                isLargeView ? 'w-[130px] min-w-[130px] text-sm' : 'w-[90px] min-w-[90px] text-xs'
+                'border-b border-r border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/95 px-3 py-2.5 font-bold text-emerald-700 dark:text-emerald-400 text-center',
+                isLargeView ? 'w-[136px] min-w-[136px] text-sm' : 'w-[96px] min-w-[96px] text-xs'
               ]"
             >
               {{ kelas.nama }}
@@ -858,13 +1183,13 @@ onUnmounted(() => {
 
                 <!-- Label Jam & Waktu KBM (Sticky Split Pane) -->
                 <td
-                  class="sticky left-[88px] z-20 w-[110px] min-w-[110px] max-w-[110px] border-b border-r-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 text-center transition-all shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)]"
+                  class="sticky left-[88px] z-20 w-[110px] min-w-[110px] max-w-[110px] border-b border-r-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 text-center shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)]"
                   :class="isLargeView ? 'py-3' : 'py-2'"
                 >
                   <div :class="['font-bold text-slate-800 dark:text-slate-300', isLargeView ? 'text-sm' : 'text-xs']">
                     {{ getSlotOperatorLabel(slot, getKbmOrdinal(hari.slots, slotIdx)) }}
                   </div>
-                  <div :class="['font-mono text-slate-500 dark:text-slate-400 leading-tight mt-0.5', isLargeView ? 'text-[11px]' : 'text-[10px]']">
+                  <div :class="['font-mono tabular-nums text-slate-600 dark:text-slate-400 leading-tight mt-0.5', isLargeView ? 'text-[11px]' : 'text-[10px]']">
                     {{ slot.waktu[0] ? slot.waktu[0].split('-')[0] : '' }}
                   </div>
                 </td>
@@ -874,25 +1199,19 @@ onUnmounted(() => {
                   v-for="kelas in kelasList"
                   :key="kelas.id"
                   :id="`cell-${hari.nama}-${slot.id}-${kelas.id}`"
+                  :draggable="Boolean(getCellRaw(hari.nama, slot.id, kelas.id)) && !editingCell"
+                  @dragstart="onCellDragStart($event, hari.nama, slot.id, kelas.id)"
+                  @dragover="onCellDragOver($event, hari.nama, slot.id, kelas.id)"
+                  @drop="onCellDrop($event, hari.nama, slot.id, kelas.id)"
+                  @dragend="onCellDragEnd"
+                  @mouseenter="swapSourceCell ? (hoveredDropTarget = { hari: hari.nama, slotId: slot.id, kelasId: kelas.id }) : null"
                   @click="selectCell(hari.nama, slot.id, kelas.id)"
                   @dblclick="startEditing(hari.nama, slot.id, kelas.id)"
+                  :style="getCellAccentStyle(hari.nama, slot.id, kelas.id)"
                   :class="[
-                    'relative border-b border-r border-slate-200 dark:border-slate-800/70 p-0 text-center font-mono cursor-pointer transition-all bg-white dark:bg-slate-900/60',
+                    'relative border-b border-r border-slate-200 dark:border-slate-800/70 p-0 text-center font-mono cursor-pointer transition-colors',
                     isLargeView ? 'h-16 min-h-[64px]' : 'h-10 text-xs font-semibold',
-                    // Sel Aktif Terpilih
-                    uiStore.selectedCell?.hari === hari.nama &&
-                    uiStore.selectedCell?.slotId === slot.id &&
-                    uiStore.selectedCell?.kelasId === kelas.id
-                      ? 'ring-2 ring-emerald-500 ring-inset bg-emerald-50 dark:bg-emerald-500/20 text-emerald-900 dark:text-white z-10'
-                      : '',
-                    // Sel Bentrok (Clash)
-                    hasClash(hari.nama, slot.id, kelas.id)
-                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300 ring-2 ring-rose-500 ring-inset font-bold'
-                      : '',
-                    // Sorot Guru Aktif
-                    isHighlighted(hari.nama, slot.id, kelas.id)
-                      ? 'bg-amber-100 text-amber-900 dark:bg-amber-400/25 dark:text-amber-200 ring-2 ring-amber-500 dark:ring-amber-400 ring-inset'
-                      : ''
+                    getCellStateClasses(hari.nama, slot.id, kelas.id)
                   ]"
                   :title="getCellTooltip(hari.nama, slot.id, kelas.id)"
                 >
@@ -940,10 +1259,13 @@ onUnmounted(() => {
                         <div
                           v-for="(detail, dIdx) in getCellTokenDetails(getCellRaw(hari.nama, slot.id, kelas.id)).slice(0, 2)"
                           :key="`${detail.kode}-${dIdx}`"
-                          class="truncate text-[10px] font-sans font-medium text-slate-500 dark:text-slate-400 max-w-[125px] px-0.5 mt-0.5"
+                          class="flex w-full max-w-[128px] items-center justify-center gap-1 px-1 mt-0.5 text-[10px] font-sans font-medium text-slate-600 dark:text-slate-300"
                           :title="`${detail.mapel}${detail.guruKode ? ' · ' + detail.guruKode : ''}${detail.guru ? ' (' + detail.guru + ')' : ''}`"
                         >
-                          {{ detail.mapel || detail.guru || '' }}{{ detail.guruKode ? ` · ${detail.guruKode}` : '' }}
+                          <span class="truncate">{{ detail.mapel || detail.guru || '' }}</span>
+                          <span v-if="detail.guruKode" class="shrink-0 font-mono text-[9px] font-semibold text-slate-700 dark:text-slate-200">
+                            · {{ detail.guruKode }}
+                          </span>
                         </div>
                       </div>
 
@@ -953,24 +1275,25 @@ onUnmounted(() => {
                         :class="[
                           'rounded px-1.5 py-0.5',
                           hasClash(hari.nama, slot.id, kelas.id)
-                            ? 'text-rose-800 dark:text-rose-300 font-bold'
-                            : 'text-slate-800 dark:text-slate-100 font-semibold'
+                            ? 'text-rose-800 dark:text-rose-200 font-bold'
+                            : 'text-slate-900 dark:text-slate-100 font-semibold'
                         ]"
                       >
                         {{ getCellRaw(hari.nama, slot.id, kelas.id) }}
                       </span>
                       <span
                         v-if="!isLargeView && getCellGuruCodes(getCellRaw(hari.nama, slot.id, kelas.id))"
-                        class="text-[8px] font-sans font-medium text-slate-500 dark:text-slate-400"
+                        class="text-[9px] font-sans font-medium text-slate-600 dark:text-slate-400"
                       >
                         {{ getCellGuruCodes(getCellRaw(hari.nama, slot.id, kelas.id)) }}
                       </span>
                     </template>
 
-                    <!-- Badge Peringatan Bentrok Kecil -->
+                    <!-- Penanda Bentrok Statis (tanpa loop animasi tak berhenti, R-19) -->
                     <span
                       v-if="hasClash(hari.nama, slot.id, kelas.id)"
-                      class="absolute right-1 top-1 flex h-2 w-2 rounded-full bg-rose-500 animate-ping"
+                      class="absolute right-1 top-1 flex h-2 w-2 rounded-full bg-rose-600 dark:bg-rose-400"
+                      aria-hidden="true"
                     />
                   </div>
                 </td>
@@ -981,12 +1304,150 @@ onUnmounted(() => {
       </table>
     </div>
 
-    <!-- Toast Peringatan Bentrok Non-Blocking (Muncul tanpa mencuri fokus input) -->
+    <!-- Status Bar Bawah Sel Aktif & Cek Guru Kosong (Mode Matriks) -->
+    <div
+      v-if="uiStore.gridViewMode === 'matrix' && kelasList.length > 0"
+      class="relative flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 py-1.5 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 shrink-0"
+    >
+      <div v-if="selectedCellSummary" class="flex min-w-0 items-center gap-2">
+        <span class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100 tabular-nums">
+          {{ selectedCellSummary.hari }} · {{ selectedCellSummary.slotLabel }} · {{ selectedCellSummary.kelasNama }}
+        </span>
+        <span v-if="selectedCellSummary.waktu" class="hidden md:inline shrink-0 font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+          ({{ selectedCellSummary.waktu }})
+        </span>
+        <span v-if="selectedCellSummary.details.length > 0" class="truncate text-slate-800 dark:text-slate-200">
+          {{
+            selectedCellSummary.details
+              .map((d) => `${d.kode}${d.mapel ? ` · ${d.mapel}` : ''}${d.guru ? ` (${d.guru})` : ''}`)
+              .join(' | ')
+          }}
+        </span>
+        <span v-else class="truncate text-slate-500 dark:text-slate-400">
+          Sel kosong. Ketik kode langsung atau tekan Enter.
+        </span>
+      </div>
+      <div v-else class="truncate text-slate-600 dark:text-slate-400">
+        Pilih sel untuk mengedit cepat · Enter edit · Delete hapus · Ctrl+K cari cepat
+      </div>
+
+      <!-- Tombol Tukar Sel & Cek Guru Kosong di Slot Aktif -->
+      <div class="flex shrink-0 items-center gap-1.5">
+        <span
+          v-if="activeTransferSource"
+          class="hidden lg:inline rounded-md px-2 py-0.5 text-[11px] font-semibold"
+          :class="
+            hoveredDropEvaluation && !hoveredDropEvaluation.safe
+              ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
+              : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300'
+          "
+        >
+          {{
+            hoveredDropEvaluation
+              ? hoveredDropEvaluation.safe
+                ? 'Target aman untuk ditukar/dipindah'
+                : 'Target memicu bentrok / izin guru'
+              : 'Klik sel tujuan untuk menukar · Esc batal'
+          }}
+        </span>
+        <span v-else class="hidden xl:inline text-[10px] text-slate-500 dark:text-slate-400">
+          Seret sel untuk pindah/tukar · Enter edit · Ctrl+Z undo
+        </span>
+        <button
+          v-if="selectedCellSummary"
+          type="button"
+          @click="toggleSwapMode"
+          :aria-pressed="Boolean(swapSourceCell)"
+          :class="[
+            'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+            swapSourceCell
+              ? 'border-indigo-500 bg-indigo-600 text-white hover:bg-indigo-500'
+              : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+          ]"
+          title="Tukar atau pindahkan isi sel aktif dengan sel lain (Ctrl+Shift+X), atau seret langsung"
+        >
+          <ArrowLeftRight class="h-3 w-3" aria-hidden="true" />
+          <span>{{ swapSourceCell ? 'Batal Tukar' : 'Tukar Sel' }}</span>
+        </button>
+        <button
+          v-if="selectedCellSummary"
+          type="button"
+          @click="showAvailableTeachersPopover = !showAvailableTeachersPopover"
+          :aria-expanded="showAvailableTeachersPopover"
+          class="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 transition-colors tabular-nums"
+          title="Lihat daftar guru yang sedang kosong (tidak mengajar & tidak berhalangan) pada jam ini"
+        >
+          <Users class="h-3 w-3" aria-hidden="true" />
+          <span>Guru Kosong ({{ selectedCellSummary.availability.available.length }})</span>
+        </button>
+      </div>
+
+      <!-- Popover Daftar Guru Kosong di Slot Aktif -->
+      <div
+        v-if="showAvailableTeachersPopover && selectedCellSummary"
+        class="absolute bottom-full right-3 z-40 mb-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        role="dialog"
+        aria-label="Daftar guru kosong pada sesi terpilih"
+      >
+        <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
+          <div>
+            <div class="text-xs font-bold text-slate-900 dark:text-slate-100">
+              Guru Tersedia · {{ selectedCellSummary.hari }} {{ selectedCellSummary.slotLabel }}
+            </div>
+            <div class="text-[10px] text-slate-600 dark:text-slate-400 tabular-nums">
+              {{ selectedCellSummary.availability.available.length }} kosong ·
+              {{ selectedCellSummary.availability.busy.length }} mengajar ·
+              {{ selectedCellSummary.availability.unavailable.length }} izin
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="showAvailableTeachersPopover = false"
+            class="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            aria-label="Tutup daftar guru kosong"
+          >
+            <X class="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div class="max-h-56 overflow-y-auto p-2 space-y-1">
+          <div
+            v-if="selectedCellSummary.availability.available.length === 0"
+            class="p-4 text-center text-xs text-slate-600 dark:text-slate-400"
+          >
+            Semua guru sedang mengajar atau berhalangan pada sesi ini.
+          </div>
+          <button
+            v-for="guru in selectedCellSummary.availability.available"
+            :key="guru.id"
+            type="button"
+            @click="
+              uiStore.openTeacherSchedule(guru.id);
+              showAvailableTeachersPopover = false
+            "
+            class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            title="Klik untuk melihat jadwal mingguan guru ini"
+          >
+            <div class="min-w-0 truncate">
+              <span class="mr-1.5 rounded bg-emerald-100 px-1 py-0.2 font-mono text-[10px] font-bold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
+                {{ getGuruCode(guru) }}
+              </span>
+              <span class="font-medium text-slate-800 dark:text-slate-200">{{ guru.nama }}</span>
+            </div>
+            <span class="shrink-0 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">Jadwal →</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Peringatan Bentrok Non-Blocking (Serasi Tema Terang & Gelap) -->
     <div
       v-if="toastMessage"
-      class="pointer-events-none fixed bottom-6 right-6 z-50 flex items-center space-x-2.5 rounded-xl border border-rose-500/40 bg-slate-950/95 px-4 py-3 text-xs text-rose-300 shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom duration-200"
+      role="status"
+      aria-live="assertive"
+      class="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-50 flex max-w-xl items-center space-x-2.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-900 shadow-xl dark:border-rose-500/40 dark:bg-slate-950/95 dark:text-rose-200"
     >
-      <AlertTriangle class="h-4 w-4 text-rose-400 shrink-0" />
+      <AlertTriangle class="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
       <span>{{ toastMessage }}</span>
     </div>
 
@@ -995,22 +1456,43 @@ onUnmounted(() => {
       <div
         v-if="showSuggestions && suggestionList.length > 0 && suggestionPos"
         :style="{ position: 'fixed', top: `${suggestionPos.top}px`, left: `${suggestionPos.left}px` }"
-        class="z-50 w-64 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+        class="z-50 w-72 overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
       >
         <div
           v-for="(sugg, idx) in suggestionList"
           :key="sugg.kode"
           @mousedown.prevent="applySuggestion(sugg)"
           :class="[
-            'flex items-center gap-2 px-2.5 py-1.5 text-left text-[11px] cursor-pointer',
+            'flex items-center gap-2 px-3 py-2 text-left text-[11px] cursor-pointer transition-colors',
             idx === activeSuggestionIndex
-              ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-200'
-              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-950 dark:text-emerald-200'
+              : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
           ]"
         >
-          <span class="shrink-0 font-mono font-bold">{{ sugg.kode }}</span>
-          <span class="flex-1 truncate text-slate-500 dark:text-slate-400">{{ sugg.guruNama }} · {{ sugg.mapel }}</span>
-          <span class="shrink-0 font-mono text-slate-400 dark:text-slate-500">{{ sugg.sisaJp }} JP</span>
+          <span class="shrink-0 font-mono font-bold text-emerald-800 dark:text-emerald-300">{{ sugg.kode }}</span>
+          <span class="flex-1 truncate text-slate-600 dark:text-slate-300">{{ sugg.guruNama }} · {{ sugg.mapel }}</span>
+          <span
+            :class="[
+              'shrink-0 rounded px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums',
+              sugg.targetKelasJp === 0
+                ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                : sugg.sisaJp > 0
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300'
+                : sugg.sisaJp < 0
+                ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300'
+                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            ]"
+          >
+            {{
+              sugg.targetKelasJp === 0
+                ? 'Non-kelas'
+                : sugg.sisaJp > 0
+                ? `Sisa ${sugg.sisaJp}`
+                : sugg.sisaJp < 0
+                ? `Lebih ${Math.abs(sugg.sisaJp)}`
+                : 'Penuh'
+            }}
+          </span>
         </div>
       </div>
     </Teleport>

@@ -5,9 +5,19 @@ import { pathToFileURL } from 'url'
 import { createFileGrants } from './security'
 import { assertProjectData } from './storage'
 import { ProyekData } from '../core/types'
-import { saveProject, loadProject, cleanTempFiles } from './storage'
+import {
+  saveProject,
+  loadProject,
+  cleanTempFiles,
+  listProjectBackups,
+  loadProjectBackup
+} from './storage'
 import { exportExcelToFile } from './excel-exporter'
-import { generateSchedulePrintHtml } from './pdf-template'
+import {
+  generatePerGuruPrintHtml,
+  generatePerKelasPrintHtml,
+  generateSchedulePrintHtml
+} from './pdf-template'
 import { APP_NAME, DEFAULT_FILE_NAME } from '../core/app-meta'
 import { ensureFilePath, ensureWithinRoots } from './path-guards'
 
@@ -129,14 +139,37 @@ export function registerIpcHandlers(): void {
     return { success: true }
   })
 
+  // 5b. Daftar & pulihkan cadangan bergilir milik berkas proyek aktif
+  handle('storage:listBackups', async (event, projectFilePath: string) => {
+    const safePath = grants.require(event.sender.id, projectFilePath, '.jadwal')
+    return await listProjectBackups(safePath)
+  })
+
+  handle('storage:restoreBackup', async (event, projectFilePath: string, backupFileName: string) => {
+    const safePath = grants.require(event.sender.id, projectFilePath, '.jadwal')
+    return await loadProjectBackup(safePath, backupFileName)
+  })
+
   // 6. Cetak ke PDF via dokumen cetak resmi
   handle(
     'app:printToPdf',
-    async (event, savePath: string, data?: ProyekData) => {
+    async (
+      event,
+      savePath: string,
+      data?: ProyekData,
+      options?: { mode?: 'lengkap' | 'per-kelas' | 'per-guru'; targetId?: string }
+    ) => {
       grants.require(event.sender.id, savePath, '.pdf')
       if (data) {
         assertProjectData(data)
-        const htmlContent = generateSchedulePrintHtml(data)
+        let htmlContent: string
+        if (options?.mode === 'per-kelas') {
+          htmlContent = generatePerKelasPrintHtml(data, options.targetId)
+        } else if (options?.mode === 'per-guru') {
+          htmlContent = generatePerGuruPrintHtml(data, options.targetId)
+        } else {
+          htmlContent = generateSchedulePrintHtml(data)
+        }
         const tempHtmlPath = path.join(app.getPath('temp'), `jadwal-print-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.html`)
         await fs.promises.writeFile(tempHtmlPath, htmlContent, 'utf-8')
 

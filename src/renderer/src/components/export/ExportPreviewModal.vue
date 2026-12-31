@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import {
   X,
   FileSpreadsheet,
@@ -9,26 +9,65 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
-  FileText
+  FileText,
+  AlertTriangle,
+  GraduationCap,
+  UserCheck
 } from 'lucide-vue-next'
 import { useScheduleStore } from '../../stores/scheduleStore'
+import { useUiStore } from '../../stores/uiStore'
 import { formatExportPart, getExportGuruCodes } from '@core/export-labels'
+import { getGuruCode } from '@core/guru-codes'
+import { getClassWeeklySchedule, getTeacherWeeklySchedule } from '@core/schedule-insights'
+import { getSlotOperatorLabel } from '@core/session-config'
+
+type DocTab = 'jadwal' | 'beban' | 'per-kelas' | 'per-guru'
 
 const props = defineProps<{
   modelValue: boolean
-  initialTab?: 'jadwal' | 'beban'
+  initialTab?: DocTab
 }>()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'export-pdf'): void
+  (e: 'export-pdf', options?: { mode?: 'lengkap' | 'per-kelas' | 'per-guru'; targetId?: string }): void
   (e: 'export-excel'): void
 }>()
 
 const store = useScheduleStore()
+const uiStore = useUiStore()
 
-const activeDocTab = ref<'jadwal' | 'beban'>('jadwal')
+const activeDocTab = ref<DocTab>(props.initialTab || 'jadwal')
 const zoomLevel = ref<number>(100)
+const selectedPreviewKelasId = ref<string>('all')
+const selectedPreviewGuruId = ref<string>('all')
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) {
+      activeDocTab.value = props.initialTab || 'jadwal'
+      zoomLevel.value = 100
+      selectedPreviewKelasId.value = store.proyek.master.kelas[0]?.id || 'all'
+      selectedPreviewGuruId.value = store.proyek.master.guru[0]?.id || 'all'
+    }
+  }
+)
+
+const errorCount = computed(() =>
+  store.hasilPemeriksaan.masalah.filter((m) => m.tingkat === 'error').length
+)
+const warningCount = computed(() =>
+  store.hasilPemeriksaan.masalah.filter((m) => m.tingkat === 'warn' || m.tingkat === 'info').length
+)
+
+function goToFixIssues(): void {
+  emit('update:modelValue', false)
+  uiStore.setGridViewMode('matrix')
+  uiStore.setActiveTab('jadwal')
+  uiStore.setSidebarTab('issues')
+  uiStore.setRightSidebarOpen(true)
+}
 
 // Logo & Kop Surat & TTD
 const logoUrl = computed(() => {
@@ -58,6 +97,68 @@ const formattedNip = computed(() => {
 
 const guruMap = computed(() => new Map(store.proyek.master.guru.map((g) => [g.id, g.nama])))
 const kelasList = computed(() => store.proyek.master.kelas)
+const guruList = computed(() => store.proyek.master.guru)
+
+const activeHariEntries = computed(() =>
+  Object.entries(store.proyek.struktur_waktu.hari).filter(([, h]) => h.aktif)
+)
+
+const kbmRowDefs = computed(() => {
+  const seen = new Map<string, { id: string; label: string; waktu: string }>()
+  for (const [, hari] of activeHariEntries.value) {
+    let ordinal = 0
+    for (const slot of hari.slots) {
+      if (slot.tipe !== 'kbm') continue
+      ordinal++
+      if (!seen.has(slot.id)) {
+        seen.set(slot.id, {
+          id: slot.id,
+          label: getSlotOperatorLabel(slot, ordinal),
+          waktu: formatSlotWaktu(slot.waktu)
+        })
+      }
+    }
+  }
+  return Array.from(seen.values())
+})
+
+const previewKelasTargets = computed(() => {
+  if (selectedPreviewKelasId.value === 'all') return kelasList.value
+  return kelasList.value.filter((k) => k.id === selectedPreviewKelasId.value)
+})
+
+const previewGuruTargets = computed(() => {
+  if (selectedPreviewGuruId.value === 'all') return guruList.value
+  return guruList.value.filter((g) => g.id === selectedPreviewGuruId.value)
+})
+
+const pdfButtonLabel = computed(() => {
+  if (activeDocTab.value === 'per-kelas') {
+    return selectedPreviewKelasId.value === 'all' ? 'PDF Semua Kelas' : 'PDF Kelas Ini'
+  }
+  if (activeDocTab.value === 'per-guru') {
+    return selectedPreviewGuruId.value === 'all' ? 'PDF Semua Guru' : 'PDF Guru Ini'
+  }
+  return 'Simpan PDF (A4)'
+})
+
+function triggerExportPdf(): void {
+  if (activeDocTab.value === 'per-kelas') {
+    emit('export-pdf', {
+      mode: 'per-kelas',
+      targetId: selectedPreviewKelasId.value === 'all' ? undefined : selectedPreviewKelasId.value
+    })
+    return
+  }
+  if (activeDocTab.value === 'per-guru') {
+    emit('export-pdf', {
+      mode: 'per-guru',
+      targetId: selectedPreviewGuruId.value === 'all' ? undefined : selectedPreviewGuruId.value
+    })
+    return
+  }
+  emit('export-pdf', { mode: 'lengkap' })
+}
 
 function closeModal(): void {
   emit('update:modelValue', false)
@@ -73,10 +174,6 @@ function handleZoomOut(): void {
 
 function resetZoom(): void {
   zoomLevel.value = 100
-}
-
-function triggerExportPdf(): void {
-  emit('export-pdf')
 }
 
 function triggerExportExcel(): void {
@@ -155,32 +252,64 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
           type="button"
           @click="activeDocTab = 'jadwal'"
           :class="[
-            'flex items-center space-x-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all',
+            'flex items-center space-x-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
             activeDocTab === 'jadwal'
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'
+              ? 'bg-emerald-700 text-white shadow-sm'
+              : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
           ]"
           role="tab"
           :aria-selected="activeDocTab === 'jadwal'"
         >
-          <Calendar class="h-3.5 w-3.5" />
-          <span>1. Jadwal Pelajaran</span>
+          <Calendar class="h-3.5 w-3.5" aria-hidden="true" />
+          <span>1. Matriks</span>
         </button>
 
         <button
           type="button"
           @click="activeDocTab = 'beban'"
           :class="[
-            'flex items-center space-x-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all',
+            'flex items-center space-x-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
             activeDocTab === 'beban'
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'
+              ? 'bg-emerald-700 text-white shadow-sm'
+              : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
           ]"
           role="tab"
           :aria-selected="activeDocTab === 'beban'"
         >
-          <Layers class="h-3.5 w-3.5" />
-          <span>2. Lampiran Beban Mengajar</span>
+          <Layers class="h-3.5 w-3.5" aria-hidden="true" />
+          <span>2. Beban</span>
+        </button>
+
+        <button
+          type="button"
+          @click="activeDocTab = 'per-kelas'"
+          :class="[
+            'flex items-center space-x-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+            activeDocTab === 'per-kelas'
+              ? 'bg-emerald-700 text-white shadow-sm'
+              : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
+          ]"
+          role="tab"
+          :aria-selected="activeDocTab === 'per-kelas'"
+        >
+          <GraduationCap class="h-3.5 w-3.5" aria-hidden="true" />
+          <span>3. Per Kelas</span>
+        </button>
+
+        <button
+          type="button"
+          @click="activeDocTab = 'per-guru'"
+          :class="[
+            'flex items-center space-x-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+            activeDocTab === 'per-guru'
+              ? 'bg-emerald-700 text-white shadow-sm'
+              : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
+          ]"
+          role="tab"
+          :aria-selected="activeDocTab === 'per-guru'"
+        >
+          <UserCheck class="h-3.5 w-3.5" aria-hidden="true" />
+          <span>4. Per Guru</span>
         </button>
       </div>
 
@@ -197,7 +326,7 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
           >
             <ZoomOut class="h-3.5 w-3.5" />
           </button>
-          <span class="text-xs font-mono w-10 text-center text-slate-300">{{ zoomLevel }}%</span>
+          <span class="text-xs font-mono tabular-nums w-10 text-center text-slate-200">{{ zoomLevel }}%</span>
           <button
             type="button"
             @click="handleZoomIn"
@@ -205,7 +334,7 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
             title="Perbesar"
             aria-label="Perbesar pratinjau"
           >
-            <ZoomIn class="h-3.5 w-3.5" />
+            <ZoomIn class="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -214,7 +343,7 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
             title="Kembali ke ukuran asli (100%)"
             aria-label="Kembalikan ukuran pratinjau ke 100 persen"
           >
-            <RotateCcw class="h-3.5 w-3.5" />
+            <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
 
@@ -222,21 +351,21 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
         <button
           type="button"
           @click="triggerExportPdf"
-          class="flex items-center space-x-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500 transition-colors shadow-sm shadow-indigo-900/40"
+          class="flex items-center space-x-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-600 transition-colors shadow-sm"
           title="Simpan sebagai PDF ukuran A4"
         >
-          <Printer class="h-3.5 w-3.5" />
-          <span>Simpan PDF (A4)</span>
+          <Printer class="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{{ pdfButtonLabel }}</span>
         </button>
 
         <!-- Tombol Ekspor Excel -->
         <button
           type="button"
           @click="triggerExportExcel"
-          class="flex items-center space-x-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-500 transition-colors shadow-sm shadow-emerald-900/40"
+          class="flex items-center space-x-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-sm"
           title="Ekspor sebagai buku kerja Excel (.xlsx)"
         >
-          <FileSpreadsheet class="h-3.5 w-3.5" />
+          <FileSpreadsheet class="h-3.5 w-3.5" aria-hidden="true" />
           <span>Ekspor Excel (.xlsx)</span>
         </button>
 
@@ -244,14 +373,70 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
         <button
           type="button"
           @click="closeModal"
-          class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 transition-colors ml-1"
+          class="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors ml-1"
           title="Tutup Pratinjau"
           aria-label="Tutup pratinjau dokumen"
         >
-          <X class="h-5 w-5" />
+          <X class="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
     </header>
+
+    <!-- Banner Peringatan Kesiapan Cetak (jika masih ada bentrok atau belum lengkap) -->
+    <div
+      v-if="errorCount > 0 || kelasList.length === 0"
+      role="alert"
+      class="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/40 bg-rose-950/90 px-6 py-2.5 text-xs text-rose-100 shrink-0"
+    >
+      <div class="flex items-center gap-2">
+        <AlertTriangle class="h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
+        <span v-if="kelasList.length === 0">
+          Jadwal belum memiliki data kelas. Tambahkan kelas dan isi jadwal sebelum mencetak dokumen resmi.
+        </span>
+        <span v-else>
+          Peringatan: jadwal masih memiliki <strong>{{ errorCount }} bentrok/kesalahan</strong><span v-if="warningCount > 0"> dan {{ warningCount }} catatan belum lengkap</span>. Sebaiknya perbaiki sebelum mencetak.
+        </span>
+      </div>
+      <button
+        type="button"
+        @click="goToFixIssues"
+        class="rounded-lg border border-rose-300/60 bg-rose-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-rose-800 transition-colors"
+      >
+        Periksa Masalah Sekarang
+      </button>
+    </div>
+
+    <!-- Sub-bar Filter Kelas / Guru untuk Tab 3 & Tab 4 -->
+    <div
+      v-if="activeDocTab === 'per-kelas' || activeDocTab === 'per-guru'"
+      class="flex items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/90 px-6 py-2 text-xs text-slate-200 shrink-0"
+    >
+      <div v-if="activeDocTab === 'per-kelas'" class="flex items-center gap-2.5">
+        <label for="preview-kelas-select" class="font-medium text-slate-300">Pilih Rombel / Kelas:</label>
+        <select
+          id="preview-kelas-select"
+          v-model="selectedPreviewKelasId"
+          class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-white focus:border-emerald-500 focus:outline-none"
+        >
+          <option value="all">Semua Kelas ({{ kelasList.length }} halaman)</option>
+          <option v-for="k in kelasList" :key="k.id" :value="k.id">Kelas {{ k.nama }}</option>
+        </select>
+      </div>
+      <div v-else class="flex items-center gap-2.5">
+        <label for="preview-guru-select" class="font-medium text-slate-300">Pilih Guru:</label>
+        <select
+          id="preview-guru-select"
+          v-model="selectedPreviewGuruId"
+          class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-white focus:border-emerald-500 focus:outline-none"
+        >
+          <option value="all">Semua Guru ({{ guruList.length }} halaman)</option>
+          <option v-for="g in guruList" :key="g.id" :value="g.id">[{{ getGuruCode(g) }}] {{ g.nama }}</option>
+        </select>
+      </div>
+      <span class="text-[11px] text-slate-400">
+        Format 1 halaman A4 per {{ activeDocTab === 'per-kelas' ? 'kelas (siap tempel di pintu kelas)' : 'guru' }}.
+      </span>
+    </div>
 
     <!-- Canvas Area Scrollable Pratinjau Lembar Kertas A4 (items-start mencegah clamp tinggi) -->
     <div class="flex-1 overflow-auto bg-slate-950 p-8 flex justify-center items-start">
@@ -506,6 +691,166 @@ function getCellDisplay(cell: any, jpCount: number): { isSplit: boolean; a: stri
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- KONTEN TAB 3: JADWAL PER KELAS (SIAP TEMPEL PINTU KELAS) -->
+        <!-- ============================================================== -->
+        <div v-else-if="activeDocTab === 'per-kelas'" class="space-y-8">
+          <div
+            v-for="(kelas, kIdx) in previewKelasTargets"
+            :key="kelas.id"
+            :class="kIdx > 0 ? 'border-t-4 border-dashed border-slate-300 pt-8' : ''"
+          >
+            <div class="text-center mb-3">
+              <h3 class="text-base font-extrabold uppercase tracking-wider text-slate-950">
+                JADWAL PELAJARAN KELAS {{ kelas.nama }}
+              </h3>
+              <p class="text-xs text-slate-700 font-medium">
+                SEMESTER {{ store.proyek.meta.semester }} · TAHUN PELAJARAN {{ store.proyek.meta.tahun_pelajaran || '-' }} · Wali Kelas:
+                <strong>{{ getClassWeeklySchedule(store.proyek, kelas.id).waliNama }}</strong>
+              </p>
+            </div>
+
+            <div class="border border-slate-900 overflow-hidden bg-white">
+              <table class="w-full border-collapse text-[10.5px] table-fixed bg-white">
+                <thead>
+                  <tr class="bg-teal-800 text-white font-bold">
+                    <th class="border border-slate-600 px-2 py-2 text-center w-28">Sesi / Waktu</th>
+                    <th
+                      v-for="[hariName] in activeHariEntries"
+                      :key="hariName"
+                      class="border border-slate-600 px-2 py-2 text-center uppercase"
+                    >
+                      {{ hariName }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in kbmRowDefs" :key="row.id" class="border-b border-slate-300">
+                    <td class="border-r border-slate-400 bg-slate-50 px-2 py-2 text-center align-middle">
+                      <div class="font-bold text-slate-900">{{ row.label }}</div>
+                      <div class="font-mono text-[9.5px] text-slate-600">{{ row.waktu }}</div>
+                    </td>
+                    <td
+                      v-for="[hariName, hariData] in activeHariEntries"
+                      :key="`${kelas.id}-${hariName}-${row.id}`"
+                      class="border-r border-slate-400 px-2 py-2 align-top"
+                    >
+                      <template v-if="!hariData.slots.some((s) => s.id === row.id && s.tipe === 'kbm')">
+                        <div class="text-center text-slate-400">-</div>
+                      </template>
+                      <template v-else-if="getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName]?.[row.id]">
+                        <template v-if="getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].isSplit">
+                          <div class="font-bold text-slate-950">
+                            1: {{ getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].primaryMapel || getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].primaryCode }}
+                          </div>
+                          <div class="text-[9.5px] text-slate-600 mb-1">
+                            {{ getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].primaryGuru }}
+                          </div>
+                          <div class="border-t border-dashed border-slate-300 pt-1 font-bold text-slate-950">
+                            2: {{ getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].secondaryMapel || getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].secondaryCode }}
+                          </div>
+                          <div class="text-[9.5px] text-slate-600">
+                            {{ getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].secondaryGuru }}
+                          </div>
+                        </template>
+                        <template v-else>
+                          <div class="font-bold text-slate-950">
+                            {{ getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].primaryMapel || getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].primaryCode }}
+                          </div>
+                          <div class="text-[9.5px] text-slate-600 mt-0.5">
+                            {{ getClassWeeklySchedule(store.proyek, kelas.id).slots[hariName][row.id].primaryGuru }}
+                          </div>
+                        </template>
+                      </template>
+                      <div v-else class="text-center text-slate-400 text-[10px]">Kosong</div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- KONTEN TAB 4: JADWAL MENGAJAR PER GURU -->
+        <!-- ============================================================== -->
+        <div v-else-if="activeDocTab === 'per-guru'" class="space-y-8">
+          <div
+            v-for="(guru, gIdx) in previewGuruTargets"
+            :key="guru.id"
+            :class="gIdx > 0 ? 'border-t-4 border-dashed border-slate-300 pt-8' : ''"
+          >
+            <div class="text-center mb-3">
+              <h3 class="text-base font-extrabold uppercase tracking-wider text-slate-950">
+                JADWAL MENGAJAR GURU
+              </h3>
+              <p class="text-xs text-slate-700 font-medium">
+                <strong>{{ guru.nama }}</strong> ({{ getGuruCode(guru) }})
+                <span v-if="guru.nip_nuptk"> · NIP. {{ guru.nip_nuptk }}</span>
+                · Beban:
+                <strong>
+                  {{ getTeacherWeeklySchedule(store.proyek, guru.id).totalScheduledJp }} /
+                  {{ getTeacherWeeklySchedule(store.proyek, guru.id).totalTargetJp }} JP
+                </strong>
+              </p>
+            </div>
+
+            <div class="border border-slate-900 overflow-hidden bg-white">
+              <table class="w-full border-collapse text-[10.5px] table-fixed bg-white">
+                <thead>
+                  <tr class="bg-teal-800 text-white font-bold">
+                    <th class="border border-slate-600 px-2 py-2 text-center w-28">Sesi / Waktu</th>
+                    <th
+                      v-for="[hariName] in activeHariEntries"
+                      :key="hariName"
+                      class="border border-slate-600 px-2 py-2 text-center uppercase"
+                    >
+                      {{ hariName }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in kbmRowDefs" :key="row.id" class="border-b border-slate-300">
+                    <td class="border-r border-slate-400 bg-slate-50 px-2 py-2 text-center align-middle">
+                      <div class="font-bold text-slate-900">{{ row.label }}</div>
+                      <div class="font-mono text-[9.5px] text-slate-600">{{ row.waktu }}</div>
+                    </td>
+                    <td
+                      v-for="[hariName, hariData] in activeHariEntries"
+                      :key="`${guru.id}-${hariName}-${row.id}`"
+                      class="border-r border-slate-400 px-2 py-2 align-top"
+                    >
+                      <template v-if="!hariData.slots.some((s) => s.id === row.id && s.tipe === 'kbm')">
+                        <div class="text-center text-slate-400">-</div>
+                      </template>
+                      <template v-else-if="getTeacherWeeklySchedule(store.proyek, guru.id).slots[hariName]?.[row.id]?.length">
+                        <div
+                          v-for="(entry, eIdx) in getTeacherWeeklySchedule(store.proyek, guru.id).slots[hariName][row.id]"
+                          :key="`${entry.kelasId}-${eIdx}`"
+                          :class="eIdx > 0 ? 'mt-1 border-t border-dashed border-slate-300 pt-1' : ''"
+                        >
+                          <div class="font-bold text-slate-950">
+                            {{ entry.kelasNama }}
+                            <span class="font-mono text-[9.5px] text-teal-800">({{ entry.kode }})</span>
+                          </div>
+                          <div class="text-[9.5px] text-slate-600">{{ entry.mapel }}</div>
+                        </div>
+                      </template>
+                      <div
+                        v-else-if="getTeacherWeeklySchedule(store.proyek, guru.id).unavailableSlots[hariName]?.includes(row.id)"
+                        class="rounded bg-rose-50 py-1 text-center text-[10px] font-semibold text-rose-700"
+                      >
+                        Berhalangan
+                      </div>
+                      <div v-else class="text-center text-slate-400 text-[10px]">Kosong</div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 

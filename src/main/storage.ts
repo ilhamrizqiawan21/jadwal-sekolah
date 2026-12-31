@@ -153,6 +153,16 @@ export function assertProjectData(value: unknown): asserts value is ProyekData {
   if (!isProjectData(value)) throw new Error('Struktur berkas jadwal tidak valid atau rusak.')
 }
 
+/** Akhiran nama cadangan dari formatDateStamp; membedakan `jadwal-…` dari `jadwal-smp-…`. */
+const BACKUP_SUFFIX = /^\d{8}-\d{9}\.jadwal$/
+
+export interface BackupEntry {
+  fileName: string
+  filePath: string
+  createdAt: string
+  sizeBytes: number
+}
+
 function formatDateStamp(date: Date): string {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')
@@ -216,7 +226,7 @@ export async function saveProject(
         const allFiles = await fs.promises.readdir(backupDir)
         const prefix = `${baseName}-`
         const relevantBackups = allFiles
-          .filter((f) => f.startsWith(prefix) && f.endsWith('.jadwal'))
+          .filter((f) => f.startsWith(prefix) && BACKUP_SUFFIX.test(f.slice(prefix.length)))
           .sort()
 
         if (relevantBackups.length > maxBackups) {
@@ -363,4 +373,65 @@ export async function cleanTempFiles(dirPath: string): Promise<void> {
   } catch {
     // Abaikan jika direktori tidak dapat dibaca
   }
+}
+
+function parseBackupTimestamp(suffix: string): string {
+  const m = suffix.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(\d{3})\.jadwal$/)
+  if (!m) return ''
+  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.${m[7]}`
+}
+
+/**
+ * Mengembalikan daftar snapshot cadangan khusus untuk proyek ini (terbaru dulu).
+ */
+export async function listProjectBackups(projectFilePath: string): Promise<BackupEntry[]> {
+  const resolved = path.resolve(projectFilePath)
+  const backupDir = path.join(path.dirname(resolved), 'cadangan')
+  if (!fs.existsSync(backupDir)) return []
+
+  const baseName = path.parse(resolved).name
+  const prefix = `${baseName}-`
+  const allFiles = await fs.promises.readdir(backupDir)
+  const matched = allFiles
+    .filter((f) => f.startsWith(prefix) && BACKUP_SUFFIX.test(f.slice(prefix.length)))
+    .sort()
+    .reverse()
+
+  const entries: BackupEntry[] = []
+  for (const fileName of matched) {
+    const fullPath = path.join(backupDir, fileName)
+    try {
+      const stat = await fs.promises.stat(fullPath)
+      entries.push({
+        fileName,
+        filePath: fullPath,
+        createdAt: parseBackupTimestamp(fileName.slice(prefix.length)) || stat.mtime.toISOString(),
+        sizeBytes: stat.size
+      })
+    } catch {
+      // Abaikan file yang tidak bisa di-stat
+    }
+  }
+  return entries
+}
+
+/**
+ * Memuat data proyek dari salah satu berkas cadangan milik proyek ini secara aman.
+ */
+export async function loadProjectBackup(
+  projectFilePath: string,
+  backupFileName: string
+): Promise<ProyekData> {
+  if (!backupFileName || backupFileName.includes('/') || backupFileName.includes('\\') || backupFileName.includes('..')) {
+    throw new Error('Nama berkas cadangan tidak valid.')
+  }
+  const resolved = path.resolve(projectFilePath)
+  const baseName = path.parse(resolved).name
+  const prefix = `${baseName}-`
+  if (!backupFileName.startsWith(prefix) || !BACKUP_SUFFIX.test(backupFileName.slice(prefix.length))) {
+    throw new Error('Berkas cadangan bukan milik proyek ini.')
+  }
+
+  const backupPath = path.join(path.dirname(resolved), 'cadangan', backupFileName)
+  return await loadProject(backupPath)
 }

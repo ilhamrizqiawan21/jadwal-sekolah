@@ -6,6 +6,8 @@ import {
   saveProject,
   loadProject,
   cleanTempFiles,
+  listProjectBackups,
+  loadProjectBackup,
   CURRENT_FORMAT_VERSION
 } from '../src/main/storage'
 import { ProyekData } from '../src/core/types'
@@ -122,6 +124,35 @@ describe('Storage & Persistence Module (src/main/storage.ts)', () => {
 
     // Jumlah backup tidak boleh melebihi batas maksimal 30
     expect(backupFiles.length).toBeLessThanOrEqual(30)
+  })
+
+  it('tidak menghapus cadangan proyek lain yang namanya berawalan sama dan dapat mendaftar serta memulihkan cadangan', async () => {
+    const backupDir = path.join(tempDir, 'cadangan')
+    const pendek = path.join(tempDir, 'jadwal.jadwal')
+    const panjang = path.join(tempDir, 'jadwal-smp.jadwal')
+    const sampel = createSampleProyek()
+    const jumlah = (pola: RegExp) => fs.readdirSync(backupDir).filter((f) => pola.test(f)).length
+    const simpan = async (berkas: string, kali: number) => {
+      for (let i = 0; i < kali; i++) {
+        await saveProject(berkas, { ...sampel, meta: { ...sampel.meta, nama_sekolah: `Simpan ${i}` } }, { maxBackups: 3 })
+        await new Promise((r) => setTimeout(r, 2))
+      }
+    }
+
+    await simpan(panjang, 5)
+    await simpan(pendek, 5)
+
+    expect(jumlah(/^jadwal-\d/)).toBe(3)
+    expect(jumlah(/^jadwal-smp-\d/)).toBe(3)
+
+    const daftarPendek = await listProjectBackups(pendek)
+    expect(daftarPendek).toHaveLength(3)
+    expect(daftarPendek.every((b) => b.fileName.startsWith('jadwal-') && !b.fileName.startsWith('jadwal-smp-'))).toBe(true)
+
+    const restored = await loadProjectBackup(pendek, daftarPendek[0].fileName)
+    expect(restored.format_version).toBe(CURRENT_FORMAT_VERSION)
+
+    await expect(loadProjectBackup(pendek, '../jadwal-smp.jadwal')).rejects.toThrow()
   })
 
   it('menolak berkas dengan format_version yang lebih tinggi dari aplikasi', async () => {

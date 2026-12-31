@@ -39,6 +39,7 @@ import SesiKbmTab from './components/master/SesiKbmTab.vue'
 import ExportPreviewModal from './components/export/ExportPreviewModal.vue'
 import BreadcrumbHeader from './components/common/BreadcrumbHeader.vue'
 import AppDialogModal from './components/common/AppDialogModal.vue'
+import CommandPaletteModal from './components/common/CommandPaletteModal.vue'
 
 const store = useScheduleStore()
 const uiStore = useUiStore()
@@ -235,13 +236,22 @@ async function handleExportExcel(): Promise<void> {
   }
 }
 
-async function handlePrintPdf(): Promise<void> {
+async function handlePrintPdf(options?: {
+  mode?: 'lengkap' | 'per-kelas' | 'per-guru'
+  targetId?: string
+}): Promise<void> {
   try {
     if (window.api?.printToPdf) {
-      const savePath = await window.api.saveFileDialog('jadwal-pendidikan.pdf')
+      const defaultFile =
+        options?.mode === 'per-kelas'
+          ? 'jadwal-per-kelas.pdf'
+          : options?.mode === 'per-guru'
+          ? 'jadwal-per-guru.pdf'
+          : 'jadwal-pendidikan.pdf'
+      const savePath = await window.api.saveFileDialog(defaultFile)
       if (savePath) {
         isExporting.value = true
-        await window.api.printToPdf(savePath, getProjectSnapshot(store.proyek))
+        await window.api.printToPdf(savePath, getProjectSnapshot(store.proyek), options)
         isExporting.value = false
         showNotification('Berkas PDF tersimpan')
       }
@@ -273,6 +283,13 @@ function handleGlobalKeyDown(e: KeyboardEvent): void {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'i') {
     e.preventDefault()
     uiStore.toggleRightSidebar()
+    return
+  }
+
+  // Ctrl+K / Cmd+K untuk pencarian cepat (Command Palette)
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    uiStore.toggleCommandPalette()
     return
   }
 
@@ -316,6 +333,12 @@ onMounted(() => {
   if (refreshSnapshot) {
     store.loadProjectData(refreshSnapshot.data, refreshSnapshot.filePath)
     store.dirty = refreshSnapshot.dirty
+  } else if (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('demo') === '1'
+  ) {
+    store.loadDummyProject()
+    uiStore.setWizardOpen(false)
   }
 
   autoSaveController.start()
@@ -367,11 +390,11 @@ onUnmounted(() => {
                 </span>
                 <span
                   v-if="store.dirty"
-                  class="h-2 w-2 shrink-0 rounded-full bg-amber-400 animate-pulse"
+                  class="h-2 w-2 shrink-0 rounded-full bg-amber-500"
                   title="Ada perubahan belum disimpan"
                 />
               </div>
-              <p class="truncate text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+              <p class="truncate text-[11px] text-slate-600 dark:text-slate-400 font-medium">
                 {{ store.proyek.meta.tahun_pelajaran || '2026/2027' }} • Sem. {{ store.proyek.meta.semester || 'GANJIL' }}
               </p>
             </div>
@@ -381,11 +404,12 @@ onUnmounted(() => {
           <button
             type="button"
             @click="uiStore.toggleLeftSidebar"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900/80 dark:hover:bg-emerald-500/15 text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-slate-800 transition-colors"
+            :aria-expanded="!uiStore.isLeftSidebarCollapsed"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900/80 dark:hover:bg-emerald-500/15 text-slate-600 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-slate-800 transition-colors"
             title="Ciutkan menu (Ctrl+B)"
             aria-label="Ciutkan menu"
           >
-            <Menu class="h-4 w-4" />
+            <Menu class="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -399,11 +423,12 @@ onUnmounted(() => {
         <button
           type="button"
           @click="uiStore.toggleLeftSidebar"
-          class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900/80 dark:hover:bg-emerald-500/15 text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-slate-800 transition-colors"
+          :aria-expanded="!uiStore.isLeftSidebarCollapsed"
+          class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900/80 dark:hover:bg-emerald-500/15 text-slate-600 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-slate-800 transition-colors"
           title="Buka menu (Ctrl+B)"
           aria-label="Buka menu"
         >
-          <Menu class="h-4 w-4" />
+          <Menu class="h-4 w-4" aria-hidden="true" />
         </button>
 
         <!-- Logo lembaga responsif -->
@@ -426,31 +451,37 @@ onUnmounted(() => {
         <div>
           <div
             v-if="!uiStore.isLeftSidebarCollapsed"
-            class="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500"
+            class="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400"
           >
             Menu Utama
           </div>
-          <nav class="space-y-1">
+          <nav class="space-y-1" aria-label="Menu utama aplikasi">
             <button
               v-for="item in navItems"
               :key="item.id"
+              type="button"
               @click="uiStore.setActiveTab(item.id)"
+              :aria-current="uiStore.activeTab === item.id ? 'page' : undefined"
+              :aria-label="item.label"
               :class="[
-                'flex items-center rounded-xl font-medium text-xs transition-all relative',
+                'flex items-center rounded-xl font-medium text-xs transition-colors relative',
                 uiStore.isLeftSidebarCollapsed
                   ? 'h-10 w-10 mx-auto justify-center'
                   : 'w-full py-2.5 px-3 space-x-3',
                 uiStore.activeTab === item.id
-                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400 shadow-xs font-semibold'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-200'
+                  ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300 shadow-xs font-semibold'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-slate-100'
               ]"
               :title="item.label"
             >
               <div
-                v-if="!uiStore.isLeftSidebarCollapsed && uiStore.activeTab === item.id"
-                class="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-emerald-600 dark:bg-emerald-400"
+                v-if="uiStore.activeTab === item.id"
+                :class="[
+                  'absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-emerald-700 dark:bg-emerald-400',
+                  uiStore.isLeftSidebarCollapsed ? '-left-1' : ''
+                ]"
               />
-              <component :is="item.icon" class="h-4 w-4 shrink-0" />
+              <component :is="item.icon" class="h-4 w-4 shrink-0" aria-hidden="true" />
               <span v-if="!uiStore.isLeftSidebarCollapsed" class="truncate">{{ item.label }}</span>
             </button>
           </nav>
@@ -463,23 +494,25 @@ onUnmounted(() => {
         <div>
           <div
             v-if="!uiStore.isLeftSidebarCollapsed"
-            class="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500"
+            class="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400"
           >
             Cetak & Ekspor
           </div>
           <div class="space-y-1">
             <!-- Cetak & Ekspor Tunggal (Buka Pratinjau A4 Terlebih Dahulu) -->
             <button
+              type="button"
               @click="openExportPreview('jadwal')"
+              :aria-label="'Cetak dan Ekspor'"
               :class="[
-                'flex items-center rounded-xl font-medium text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-200 transition-colors',
+                'flex items-center rounded-xl font-medium text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-slate-100 transition-colors',
                 uiStore.isLeftSidebarCollapsed
                   ? 'h-10 w-10 mx-auto justify-center'
                   : 'w-full py-2.5 px-3 space-x-3'
               ]"
               title="Lihat jadwal dan beban mengajar sebelum menyimpan PDF atau Excel"
             >
-              <Printer class="h-4 w-4 shrink-0 text-indigo-500 dark:text-indigo-400" />
+              <Printer class="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
               <span v-if="!uiStore.isLeftSidebarCollapsed" class="truncate font-medium">Cetak & Ekspor</span>
             </button>
           </div>
@@ -489,18 +522,19 @@ onUnmounted(() => {
         <div>
           <div
             v-if="!uiStore.isLeftSidebarCollapsed"
-            class="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500"
+            class="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400"
           >
             Tentang Aplikasi
           </div>
           <button
             type="button"
             @click="openGithubRepository"
-            class="flex items-center rounded-xl font-medium text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-200 transition-colors"
+            :aria-label="'Buka GitHub'"
+            class="flex items-center rounded-xl font-medium text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-slate-100 transition-colors"
             :class="uiStore.isLeftSidebarCollapsed ? 'h-10 w-10 mx-auto justify-center' : 'w-full py-2.5 px-3 space-x-3'"
             title="Buka halaman Jadwal Pendidikan di GitHub"
           >
-            <ExternalLink class="h-4 w-4 shrink-0 text-sky-500 dark:text-sky-400" />
+            <ExternalLink class="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             <span v-if="!uiStore.isLeftSidebarCollapsed" class="truncate font-medium">Buka GitHub</span>
           </button>
         </div>
@@ -510,32 +544,26 @@ onUnmounted(() => {
       <div class="border-t border-slate-200 dark:border-slate-800 p-2 space-y-1.5 shrink-0">
         <!-- Tombol Switch Tema -->
         <button
+          type="button"
           @click="uiStore.toggleTheme"
           :class="[
-            'flex items-center rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-200 transition-colors',
+            'flex items-center rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-slate-100 transition-colors',
             uiStore.isLeftSidebarCollapsed
               ? 'h-10 w-10 mx-auto justify-center'
-              : 'w-full py-2 px-3 justify-between'
+              : 'w-full py-2 px-3 space-x-2.5'
           ]"
           :title="uiStore.theme === 'dark' ? 'Gunakan mode terang' : 'Gunakan mode gelap'"
+          :aria-label="uiStore.theme === 'dark' ? 'Gunakan mode terang' : 'Gunakan mode gelap'"
         >
-          <div class="flex items-center space-x-2.5">
-            <Sun v-if="uiStore.theme === 'dark'" class="h-4 w-4 shrink-0 text-amber-400" />
-            <Moon v-else class="h-4 w-4 shrink-0 text-indigo-500" />
-            <span v-if="!uiStore.isLeftSidebarCollapsed" class="truncate">
-              {{ uiStore.theme === 'dark' ? 'Mode Gelap' : 'Mode Terang' }}
-            </span>
-          </div>
-          <span
-            v-if="!uiStore.isLeftSidebarCollapsed"
-            class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-          >
-            {{ uiStore.theme }}
+          <Sun v-if="uiStore.theme === 'dark'" class="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+          <Moon v-else class="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+          <span v-if="!uiStore.isLeftSidebarCollapsed" class="truncate">
+            {{ uiStore.theme === 'dark' ? 'Mode Gelap' : 'Mode Terang' }}
           </span>
         </button>
 
         <!-- Informasi Berkas Ringkas (Expanded Only) -->
-        <div v-if="!uiStore.isLeftSidebarCollapsed" class="px-2 pt-0.5 text-[10px] text-slate-400 dark:text-slate-500 truncate flex items-center space-x-1.5">
+        <div v-if="!uiStore.isLeftSidebarCollapsed" class="px-2 pt-0.5 text-[11px] text-slate-600 dark:text-slate-400 truncate flex items-center space-x-1.5">
           <span class="truncate" :title="store.filePath || 'Belum disimpan'">
             {{ store.filePath ? store.filePath.split(/[\\/]/).pop() : 'Belum disimpan' }}
           </span>
@@ -615,6 +643,9 @@ onUnmounted(() => {
 
     <!-- Dialog Konfirmasi & Peringatan Terpusat -->
     <AppDialogModal />
+
+    <!-- Pencarian Cepat & Pintasan (Ctrl+K) -->
+    <CommandPaletteModal @open-export="openExportPreview('jadwal')" />
   </div>
 </template>
 

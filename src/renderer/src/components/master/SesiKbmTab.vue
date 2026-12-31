@@ -15,6 +15,7 @@ import { useScheduleStore } from '../../stores/scheduleStore'
 import { SlotJam, SlotTipe, StrukturWaktu } from '@core/types'
 import { lengkapiHari, salinSesiKeHari, ubahStatusHari } from '@core/hari-kbm'
 import { buildSlotTiming, createSlotId, getDefaultSlotLabel, validateHariSlots } from '@core/session-config'
+import { computeSlotEndTime } from '@core/schedule-insights'
 
 interface DraftSlot {
   id: string
@@ -174,15 +175,21 @@ function normalizeDraftIds(): void {
   }
 }
 
+function getLiveEndTime(slot: DraftSlot): string {
+  if (slot.tipe !== 'kbm') return slot.selesai
+  return computeSlotEndTime(slot.mulai, slot.jumlahJp, durasiJpMenit.value)
+}
+
 function addSlot(): void {
   if (!currentHari.value) return
   const previous = currentHari.value.slots[currentHari.value.slots.length - 1]
+  const start = previous ? getLiveEndTime(previous) : '07.00'
   currentHari.value.slots.push({
     id: nextSlotId(),
     tipe: 'kbm',
     label: '',
-    mulai: previous?.selesai || '07.00',
-    selesai: previous?.selesai || '08.20',
+    mulai: start,
+    selesai: computeSlotEndTime(start, 2, durasiJpMenit.value),
     jumlahJp: 2
   })
 }
@@ -190,12 +197,13 @@ function addSlot(): void {
 function addBreak(): void {
   if (!currentHari.value) return
   const previous = currentHari.value.slots[currentHari.value.slots.length - 1]
+  const start = previous ? getLiveEndTime(previous) : '09.40'
   currentHari.value.slots.push({
     id: createSlotId(currentHari.value.slots, 'jeda'),
     tipe: 'jeda',
     label: 'ISTIRAHAT',
-    mulai: previous?.selesai || '09.40',
-    selesai: '10.00',
+    mulai: start,
+    selesai: computeSlotEndTime(start, 1, 20),
     jumlahJp: 1
   })
 }
@@ -250,18 +258,18 @@ function tipeLabel(tipe: SlotTipe): string {
         @click="saveSessions"
         :disabled="problemDays.length > 0"
         :title="problemDays.length > 0 ? `Perbaiki waktu pada hari ${problemDays.join(', ')}` : 'Simpan susunan sesi KBM'"
-        class="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700"
+        class="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-600 disabled:bg-slate-300 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-400"
       >
-        <Save class="h-4 w-4" />
+        <Save class="h-4 w-4" aria-hidden="true" />
         <span>Simpan Sesi KBM</span>
       </button>
     </div>
 
-    <div class="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+    <div class="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
       <aside class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-950/60">
         <div class="mb-2 flex items-center justify-between px-2">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hari Belajar</span>
-          <span class="text-[10px] text-slate-400">{{ activeCount }} belajar, {{ hariNames.length - activeCount }} libur</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Hari Belajar</span>
+          <span class="text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">{{ activeCount }} belajar, {{ hariNames.length - activeCount }} libur</span>
         </div>
         <div class="space-y-1">
           <div
@@ -307,15 +315,15 @@ function tipeLabel(tipe: SlotTipe): string {
       <section v-if="currentHari" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950/60">
         <div class="mb-4 flex flex-col gap-3 border-b border-slate-200 pb-4 dark:border-slate-800 md:flex-row md:items-end md:justify-between">
           <div>
-            <label for="hari-judul" class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Judul Hari</label>
+            <label for="hari-judul" class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Judul Hari</label>
             <input id="hari-judul" v-model="currentHari.judul" class="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
           </div>
           <div class="flex flex-wrap items-end gap-2">
             <div>
-              <label for="durasi-jp" class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">Durasi 1 JP</label>
+              <label for="durasi-jp" class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Durasi 1 JP</label>
               <div class="flex items-center gap-1">
-                <input id="durasi-jp" v-model.number="durasiJpMenit" type="number" min="1" max="180" class="w-20 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-right text-sm font-semibold text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
-                <span class="text-xs text-slate-500">menit</span>
+                <input id="durasi-jp" v-model.number="durasiJpMenit" type="number" min="1" max="180" class="w-20 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-right font-mono tabular-nums text-sm font-semibold text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+                <span class="text-xs text-slate-600 dark:text-slate-400">menit</span>
               </div>
             </div>
             <button type="button" @click="openCopy" :aria-expanded="isCopyOpen" aria-controls="copy-days" class="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700" title="Pilih hari tujuan salinan">
@@ -355,20 +363,20 @@ function tipeLabel(tipe: SlotTipe): string {
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[880px] text-left text-xs">
+          <table class="w-full min-w-[660px] text-left text-xs">
             <thead>
-              <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-800">
-                <th class="w-10 px-2 py-2">No</th>
-                <th class="w-40 px-2 py-2">Jenis Kegiatan</th>
-                <th class="px-2 py-2">Nama / Keterangan</th>
-                <th class="w-36 px-2 py-2">Waktu</th>
-                <th class="w-24 px-2 py-2">JP</th>
-                <th class="w-32 px-2 py-2">Aksi</th>
+              <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:text-slate-400">
+                <th class="w-9 px-2 py-2">No</th>
+                <th class="w-32 px-2 py-2">Jenis</th>
+                <th class="px-2 py-2">Keterangan</th>
+                <th class="w-40 px-2 py-2">Waktu</th>
+                <th class="w-20 px-2 py-2">JP</th>
+                <th class="w-24 px-2 py-2 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(slot, index) in currentHari.slots" :key="`${slot.id}-${index}`" :class="['border-b border-slate-100 dark:border-slate-900', slot.tipe === 'kbm' ? '' : 'bg-amber-50/40 dark:bg-amber-950/10']">
-                <td class="px-2 py-2 text-slate-400">{{ index + 1 }}</td>
+                <td class="px-2 py-2 font-mono tabular-nums text-slate-600 dark:text-slate-400">{{ index + 1 }}</td>
                 <td class="px-2 py-2">
                   <label :for="`slot-type-${index}`" class="sr-only">Jenis kegiatan baris {{ index + 1 }}</label>
                   <select :id="`slot-type-${index}`" v-model="slot.tipe" class="w-full rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
@@ -380,28 +388,28 @@ function tipeLabel(tipe: SlotTipe): string {
                   <input :id="`slot-label-${index}`" v-model="slot.label" :placeholder="slotPlaceholder(currentHari.slots, index)" class="w-full rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
                 </td>
                 <td class="px-2 py-2">
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex items-center gap-1">
                     <label :for="`slot-start-${index}`" class="sr-only">Waktu mulai baris {{ index + 1 }}</label>
-                    <input :id="`slot-start-${index}`" v-model="slot.mulai" placeholder="07.00" class="w-20 rounded border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
-                    <span class="text-slate-400">–</span>
+                    <input :id="`slot-start-${index}`" v-model="slot.mulai" placeholder="07.00" class="w-16 rounded border border-slate-300 bg-slate-50 px-1.5 py-1.5 font-mono tabular-nums text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+                    <span class="text-slate-500 dark:text-slate-400">–</span>
                     <label v-if="slot.tipe !== 'kbm'" :for="`slot-end-${index}`" class="sr-only">Waktu selesai baris {{ index + 1 }}</label>
-                    <input v-if="slot.tipe !== 'kbm'" :id="`slot-end-${index}`" v-model="slot.selesai" placeholder="08.00" class="w-20 rounded border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
-                    <span v-else class="font-mono text-[11px] text-slate-500">{{ slot.selesai }}</span>
+                    <input v-if="slot.tipe !== 'kbm'" :id="`slot-end-${index}`" v-model="slot.selesai" placeholder="08.00" class="w-16 rounded border border-slate-300 bg-slate-50 px-1.5 py-1.5 font-mono tabular-nums text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+                    <span v-else class="font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300">{{ getLiveEndTime(slot) }}</span>
                   </div>
                 </td>
                 <td class="px-2 py-2">
                   <label v-if="slot.tipe === 'kbm'" :for="`slot-jp-${index}`" class="sr-only">Jumlah JP pada baris {{ index + 1 }}</label>
-                  <select v-if="slot.tipe === 'kbm'" :id="`slot-jp-${index}`" v-model.number="slot.jumlahJp" class="w-full rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                  <select v-if="slot.tipe === 'kbm'" :id="`slot-jp-${index}`" v-model.number="slot.jumlahJp" class="w-full rounded border border-slate-300 bg-slate-50 px-1.5 py-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                     <option :value="1">1 JP</option>
                     <option :value="2">2 JP</option>
                   </select>
-                  <span v-else class="text-slate-400">-</span>
+                  <span v-else class="text-slate-500 dark:text-slate-400">-</span>
                 </td>
                 <td class="px-2 py-2">
-                  <div class="flex items-center gap-1">
-                    <button type="button" @click="moveSlot(index, -1)" :disabled="index === 0" class="rounded p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" title="Naikkan sesi" :aria-label="`Naikkan baris ${index + 1}`"><ArrowUp class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Naikkan</span></button>
-                    <button type="button" @click="moveSlot(index, 1)" :disabled="index === currentHari.slots.length - 1" class="rounded p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" title="Turunkan sesi" :aria-label="`Turunkan baris ${index + 1}`"><ArrowDown class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Turunkan</span></button>
-                    <button type="button" @click="removeSlot(index)" class="rounded p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30" title="Hapus sesi" :aria-label="`Hapus baris ${index + 1}`"><Trash2 class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Hapus</span></button>
+                  <div class="flex items-center justify-end gap-0.5">
+                    <button type="button" @click="moveSlot(index, -1)" :disabled="index === 0" class="rounded p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800" title="Naikkan sesi" :aria-label="`Naikkan baris ${index + 1}`"><ArrowUp class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Naikkan</span></button>
+                    <button type="button" @click="moveSlot(index, 1)" :disabled="index === currentHari.slots.length - 1" class="rounded p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800" title="Turunkan sesi" :aria-label="`Turunkan baris ${index + 1}`"><ArrowDown class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Turunkan</span></button>
+                    <button type="button" @click="removeSlot(index)" class="rounded p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30" title="Hapus sesi" :aria-label="`Hapus baris ${index + 1}`"><Trash2 class="h-3.5 w-3.5" aria-hidden="true" /><span class="sr-only">Hapus</span></button>
                   </div>
                 </td>
               </tr>
